@@ -58,6 +58,8 @@ def _counter_slos(values: dict) -> CounterSlos:
         min_requests_per_window=int(values.get("min_requests_per_window", 50)),
         budgeting_method=values.get("budgeting_method", OCCURRENCES),
         timeslice_good_ratio=float(values.get("timeslice_good_ratio", 0.999)),
+        incident_slis=tuple(values.get("incident_slis") or ()),
+        incident_lookback=parse_duration(values.get("incident_lookback", "2h")),
     )
 
 
@@ -73,6 +75,7 @@ def _counter_sli(item: dict) -> CounterSli:
         per_label=item.get("per_label"),
         bucket=_series_match(item["bucket"]) if item.get("bucket") else None,
         count=_series_match(item["count"]) if item.get("count") else None,
+        service=item.get("service", ""),
     )
 
 

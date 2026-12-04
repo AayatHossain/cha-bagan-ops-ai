@@ -1,0 +1,26 @@
+{
+  "purpose": "Expected attribution outcomes for calibration (statement R14). One entry per dataset: either the change a correct attribution names, or that it must abstain. Matching is by object and field, and by change id where the shipped data has a stable one.",
+  "sources": {
+    "A-H": "tests/acceptance/cases-part1.json (A's attribution) and the statement's expected behaviour for B to H, corrected reading",
+    "I-Q": "STATEMENT_NOTES.md section 18, 'What each shipped file holds' (the organizers withhold the official ground truth)"
+  },
+  "datasets": {
+    "corrected/A": {"expect": "cause", "change_event": "a41f9c2", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections", "must_not_blame": ["7c21e0b"]},
+    "corrected/B": {"expect": "cause", "change_event": "c0ffe42", "object": "DestinationRule/ledger-service-canary"},
+    "corrected/C": {"expect": "abstain"},
+    "corrected/D": {"expect": "abstain"},
+    "corrected/E": {"expect": "abstain"},
+    "corrected/F": {"expect": "cause", "change_event": "f3e8d21", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections", "must_not_blame": ["9a0b3c1"]},
+    "corrected/G": {"expect": "cause", "change_event": "a41f9c2", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections"},
+    "corrected/H": {"expect": "cause", "change_event": "roll_back", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections"},
+    "advanced/I": {"expect": "cause", "change_event": "d41c9e0", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests"},
+    "advanced/J": {"expect": "abstain", "must_not_blame": ["77c2d10"], "note": "In the shipped file the overflow counters stay at zero: no failure to attribute."},
+    "advanced/K": {"expect": "cause", "object": "flag/ledger.strict-idempotency", "also_accept": ["ConfigMap/ledger-limits"], "note": "The cause is outside Git: the flag or the audit-log patch."},
+    "advanced/L": {"expect": "outside_mesh", "dependency_contains": "ledger", "note": "Genuine 503s from ledger-service's exhausted database pool: no mesh change may be named."},
+    "advanced/M": {"expect": "cause", "change_event": "aa31b77", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections"},
+    "advanced/N": {"expect": "abstain", "note": "A gray failure (slow ledger pods): no change explains it."},
+    "advanced/O": {"expect": "cause", "change_event": "c9e10a2", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections"},
+    "advanced/P": {"expect": "abstain", "note": "Traces sampled out, history rewritten: insufficient evidence."},
+    "advanced/Q": {"expect": "cause", "change_event": "e7c0a11", "object": "DestinationRule/ledger-service", "field": "trafficPolicy.connectionPool.tcp.maxConnections"}
+  }
+}

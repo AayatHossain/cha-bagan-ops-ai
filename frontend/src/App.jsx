@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetchSlo } from './api.js'
 import AttributeView from './components/AttributeView.jsx'
+import CounterAttribution from './components/CounterAttribution.jsx'
 import IncidentsView from './components/IncidentsView.jsx'
 import CounterData from './components/CounterData.jsx'
 import CounterSlos from './components/CounterSlos.jsx'
@@ -107,7 +108,12 @@ export default function App() {
           <p className="notice">No telemetry is stored yet. Replay the fixtures with: python -m chabagan.ingest</p>
         )}
         {report && stage === 'observe' && <ObservePage report={report} />}
-        {report && stage === 'attribute' && <AttributeView report={report} />}
+        {report && stage === 'attribute' &&
+          (ALWAYS_LISTED.includes(report.dataset.reading) ? (
+            <CounterAttribution dataset={report.dataset} utcOffset={report.display_utc_offset} />
+          ) : (
+            <AttributeView report={report} />
+          ))}
         {stage === INCIDENTS && (
           <IncidentsView
             datasetId={datasetId}

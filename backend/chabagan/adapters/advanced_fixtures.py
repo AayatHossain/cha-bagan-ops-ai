@@ -87,6 +87,7 @@ def _spans(traces: dict) -> list[TraceSpan]:
         for scope in resource.get("scopeSpans", []):
             for span in scope.get("spans", []):
                 attributes = _attributes(span.get("attributes", []))
+                attributes["duration_ms"] = (int(span["endTimeUnixNano"]) - int(span["startTimeUnixNano"])) / 1_000_000
                 spans.append(TraceSpan(
                     id=span["spanId"],
                     trace_id=span["traceId"],

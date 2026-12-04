@@ -2,12 +2,14 @@ import { useCallback, useEffect, useState } from 'react'
 import { fetchIncident } from '../api.js'
 import { burnRate, count, localTime, percent } from '../format.js'
 import { CAUSE_STATES, severityKind, statusKind, statusLabel } from '../incidents.js'
+import GitFixPanel from './GitFixPanel.jsx'
 import HistoryTimeline from './HistoryTimeline.jsx'
 import AgentPanel from './AgentPanel.jsx'
 import IncidentCause from './IncidentCause.jsx'
 import IncidentImpact from './IncidentImpact.jsx'
 import IncidentPlan from './IncidentPlan.jsx'
 import IncidentRecovery from './IncidentRecovery.jsx'
+import LearningPanel from './LearningPanel.jsx'
 import Panel from './Panel.jsx'
 import Status from './Status.jsx'
 
@@ -54,8 +56,12 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
           <IncidentCause incident={incident} actor={actor} onChanged={load} />
           <IncidentImpact incident={incident} actor={actor} onChanged={load} />
           <IncidentPlan incident={incident} actor={actor} onChanged={load} />
+          {incident.cause && (
+            <GitFixPanel datasetId={incident.dataset_id} commit={incident.cause.change_event} actor={actor} />
+          )}
           <IncidentRecovery incident={incident} actor={actor} onChanged={load} />
           <AgentPanel incident={incident} actor={actor} onChanged={load} />
+          <LearningPanel incident={incident} />
           <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
         </>
       )}

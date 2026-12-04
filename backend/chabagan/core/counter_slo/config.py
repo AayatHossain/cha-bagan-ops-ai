@@ -1,5 +1,5 @@
 """What each counter SLO counts, from the counter_slos section of config/slo.yaml."""
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import timedelta
 
 from chabagan.core.errors import ConfigError
@@ -30,6 +30,7 @@ class CounterSli:
     per_label: str | None = None  # one SLO per value of this label (for example per merchant)
     bucket: SeriesMatch | None = None  # latency: the histogram bucket of good (fast enough) requests
     count: SeriesMatch | None = None  # latency: all requests
+    service: str = ""  # the service an incident from this SLO is about
 
     def __post_init__(self):
         if self.kind not in (AVAILABILITY, LATENCY):
@@ -60,7 +61,8 @@ class CounterSlos:
     min_requests_per_window: int = 50  # the low-traffic guard
     budgeting_method: str = OCCURRENCES
     timeslice_good_ratio: float = 0.999
-    extra: dict = field(default_factory=dict)
+    incident_slis: tuple[str, ...] = ()  # the SLOs whose burn opens an incident
+    incident_lookback: timedelta = timedelta(hours=2)
 
     def __post_init__(self):
         if self.budgeting_method not in (OCCURRENCES, TIMESLICES):

@@ -39,6 +39,7 @@ class SloResult:
     burn_now: dict[str, float]  # tier name -> long-window burn at the end
     alerts: list[Alert] = field(default_factory=list)
     onset: datetime | None = None  # when the latest fast burn began (5-minute window at the warning factor)
+    burn_starts: tuple[datetime, ...] = ()  # when each fast burn began, oldest first
     guarded_minutes: int = 0  # minutes a tier would have fired on too little traffic
     resets: int = 0
     series_ids: tuple[str, ...] = ()
@@ -92,7 +93,8 @@ def _evaluate_one(sli: CounterSli, counts: MinuteCounts, slos: CounterSlos, ladd
         status=_status(alerts),
         burn_now=burn_now,
         alerts=sorted(alerts, key=lambda alert: alert.start),
-        onset=_onset(bad_sums, total_sums, sli, slos, step, at),
+        onset=(_burn_starts(bad_sums, total_sums, sli, slos, step, at) or [None])[-1],
+        burn_starts=tuple(_burn_starts(bad_sums, total_sums, sli, slos, step, at)),
         guarded_minutes=guarded,
         resets=counts.resets,
         series_ids=counts.series_ids,
@@ -154,11 +156,10 @@ def _status(alerts: list[Alert]) -> str:
     return "ok"
 
 
-def _onset(bad_sums, total_sums, sli: CounterSli, slos: CounterSlos, step: int, at):
-    """The first minute of the latest stretch in which the 5-minute burn reached the warning factor."""
+def _burn_starts(bad_sums, total_sums, sli: CounterSli, slos: CounterSlos, step: int, at) -> list:
+    """The first minute of each stretch in which the 5-minute burn reached the warning factor."""
     if not slos.early_warning:
-        return None
+        return []
     size = _minutes(slos.early_warning.short, step)
     burning = [_burn(bad_sums, total_sums, minute, size, sli) >= slos.early_warning.factor for minute in range(len(bad_sums) - 1)]
-    runs = _runs(burning)
-    return at(runs[-1][0]) if runs else None
+    return [at(first) for first, _last in _runs(burning)]

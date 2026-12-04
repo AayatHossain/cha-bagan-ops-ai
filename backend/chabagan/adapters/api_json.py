@@ -255,3 +255,32 @@ def counter_report_to_json(report) -> dict:
             for result in report.results
         ],
     }
+
+
+def counter_analysis_to_json(analysis) -> dict:
+    """The Part II attribution: verdict, ranked suspects with authorship, evidence, what is missing, the sources searched."""
+    from chabagan.core.counter_attribution.incident import cause_record, _suspect_record  # noqa: PLC0415 - shared record shapes
+    return {
+        "verdict": analysis.verdict,
+        "mode": analysis.mode,
+        "title": analysis.title,
+        "summary": analysis.summary,
+        "onset": timestamp(analysis.onset),
+        "caller": analysis.caller,
+        "upstream": analysis.upstream,
+        "cause": cause_record(analysis),
+        "dependency": analysis.dependency,
+        "discriminator": analysis.discriminator,
+        "failures": [{"series_id": item.series_id, "reporter": item.reporter, "caller": item.caller, "upstream": item.upstream,
+                      "code": item.code, "flag": item.flag, "count": item.count} for item in analysis.failures],
+        "counters": [{"name": item.name, "during": item.during, "before": item.before, "collected": item.collected,
+                      "rising": item.rising, "level": item.level} for item in analysis.readings.values()],
+        "suspects": [_suspect_record(item) for item in analysis.suspects],
+        "evidence": analysis.evidence,
+        "missing": analysis.missing,
+        "sources_searched": analysis.sources_searched,
+        "injections": analysis.injections,
+        "affected_callers": analysis.affected_callers,
+        "slow_routes": analysis.slow_routes,
+        "alert_storm": analysis.alert_storm,
+    }

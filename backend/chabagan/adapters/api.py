@@ -2,6 +2,7 @@
 
 Run it with:  uvicorn chabagan.adapters.api:app --port 8000
 """
+import json
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
@@ -10,7 +11,13 @@ from pydantic import BaseModel
 from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException
 
-from chabagan.adapters.api_json import config_to_json, counter_report_to_json, dataset_to_json, report_to_json
+from chabagan.adapters.api_json import (
+    config_to_json,
+    counter_analysis_to_json,
+    counter_report_to_json,
+    dataset_to_json,
+    report_to_json,
+)
 from chabagan.adapters.attribution_json import (
     attribution_to_json,
     change_to_json,
@@ -25,8 +32,13 @@ from chabagan.adapters.incident_json import (
     incident_to_json,
     roles_to_json,
 )
+from chabagan.adapters.api_git import create_git_router
+from chabagan.adapters.api_learning import learning_router
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
+from chabagan.core.attribution.rule_reasoner import RuleReasoner
+from chabagan.core.learning.answers import counter_answers, first_answer, request_row_answers
+from chabagan.core.learning.calibration import load_expectations
 from chabagan.core.counter_slo.export import openslo, prometheus_rules
 from chabagan.core.counter_slo.observe import observe_counters
 from chabagan.core.errors import ConfigError
@@ -36,7 +48,7 @@ from chabagan.core.model import Dataset
 from chabagan.core.observe import observe
 from chabagan.core.planning.ladder import LADDER
 from chabagan.core.remediation.service import ActionRequest
-from chabagan.settings import Settings
+from chabagan.settings import PROJECT_ROOT, Settings
 from chabagan.wiring import build_platform
 from chabagan.worker import start_in_background
 
@@ -153,6 +165,19 @@ class ApiError(Exception):
         self.body = {"error": code, "message": message, "detail": detail}
 
 
+def _learning_routes(settings: Settings, platform):
+    """Learn (R14). Calibration uses the rules reasoner, so measuring accuracy never makes a paid model call."""
+    request_rows = request_row_answers(platform.store, platform.evidence, platform.evidence, platform.evidence,
+                                       load_slo_config(settings.slo_config_path), RuleReasoner())
+    expectations_file = PROJECT_ROOT / "backend" / "tests" / "acceptance" / "calibration.json"
+    return learning_router(
+        platform.incidents,
+        first_answer(counter_answers(platform.incidents), request_rows),
+        lambda: load_expectations(json.loads(expectations_file.read_text(encoding="utf-8"))),
+        lambda: load_slo_config(settings.slo_config_path).display_utc_offset,
+    )
+
+
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
     platform = build_platform(settings)
@@ -168,6 +193,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             stop.set()
 
     app = FastAPI(title="CHA-BAGAN OPS AI", lifespan=lifespan)
+    app.include_router(_learning_routes(settings, platform))
+    app.include_router(create_git_router(store, evidence, incidents.settings.roles, incidents.settings.safety,
+                                         settings.database_path.parent / "git", settings.database_path))
 
     def roles():
         return incidents.settings.roles()
@@ -241,6 +269,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             raise ApiError(404, "NO_COUNTERS", f"{dataset} holds no counters, or no counter SLO is configured.",
                            "Counter SLOs are set under counter_slos in config/slo.yaml; Part II datasets hold the counters.")
         return counter_report_to_json(report)
+
+    @app.get("/api/counter-attribution")
+    def counter_attribution(dataset: str):
+        """Part II: the cause searched across four change sources and ranked by mechanism (R10). Reads only."""
+        stored_dataset(dataset)
+        analysis = incidents.counter_analysis_for(dataset)
+        if analysis is None:
+            raise ApiError(404, "NO_COUNTERS", f"{dataset} has request rows: use /api/attribute.", "Part II datasets hold counters only.")
+        return counter_analysis_to_json(analysis)
 
     @app.get("/api/slo/export")
     def export_slo(format: str = "openslo"):
@@ -429,3 +466,4 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
 
 app = create_app()
+

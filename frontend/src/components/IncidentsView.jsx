@@ -1,3 +1,4 @@
+import { CalibrationTable } from './LearningPanel.jsx'
 import { useCallback, useEffect, useState } from 'react'
 import { fetchIncidents, replayDataset } from '../api.js'
 import { localTime } from '../format.js'
@@ -140,6 +141,7 @@ function IncidentList({ datasetId, actor, onOpen, utcOffset }) {
           </div>
         )}
       </div>
+      <CalibrationTable />
     </section>
   )
 }

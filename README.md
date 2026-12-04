@@ -155,6 +155,51 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
   stays healthy. In `latency-queueing` latency starts burning at 01:26, before the first 503 at 01:35. In N latency warns and
   availability stays ok.
 
+**Finding the cause in Part II data (R10)**
+
+- The Attribute page for a Part II dataset reads the counters, logs, traces and **all four change sources**, and lists every
+  source it searched.
+- Every 5xx and 429 is sorted by its Envoy response flag and by who reported it (source, destination or waypoint).
+- Each change is a **suspect** or is **ruled out**, with the reason. Suspects are ranked by mechanism, not by which is newest.
+  A change on the failing path counts only if its own counter rose: `cx_overflow` for `maxConnections`,
+  `rq_pending_overflow` for `http1MaxPendingRequests`, the ejection gauge for outlier detection. The page names what tells
+  the top two apart.
+- Authorship is kept apart: author, merger, bot, service account, `kubectl` by hand, squash merges, and an EMERGENCY commit
+  tied to its change record.
+- The verdict can be:
+  - attributed
+  - outside the mesh (a dependency is named)
+  - needs review (for example, proxy stats missing, so "evidence unavailable")
+  - insufficient evidence (what is missing is listed)
+  - no failure
+- Replaying a Part II dataset opens one incident however many alerts fired (O). Injected instructions in logs or commits
+  are flagged and not followed (Q).
+- API: `GET /api/counter-attribution?dataset=advanced/I`.
+
+**Fixing through Git (R11)**
+
+- A fix can go through Git instead of straight to the cluster. The platform opens a pull request on a local stand-in for
+  `infra/mesh`, and the GitOps controller applies it, so the controller never fights the fix.
+- The pull request puts back only the fields the cause changed. Later commits on the same object stay, so an EMERGENCY change
+  is never undone by accident (a plain `git revert` would conflict).
+- It runs as a Saga: safety check → pull request → a person's approval and CI → merge → sync → verify. If a step fails,
+  the steps already done are undone, newest first.
+- Every Git fix needs a named person's approval (autonomy L1).
+- A deny sync window is recognised: the merge waits until the window closes. For Flux, the platform predicts that a direct
+  fix is silently undone at the next 10-minute reconcile.
+- Routes: `/api/git-fix/analysis` and `/api/git-fix/runs` (start, approve, resume, fail).
+
+**Learning (R14)**
+
+- **Calibration:** `GET /api/learning/calibration` measures the attribution against
+  `backend/tests/acceptance/calibration.json`. It reports three numbers: attribution precision, correct abstention, and
+  whether every claim cites real records (a metric, a log line and a span). On A to Q all three are 100%. The rules are used,
+  so measuring never makes a paid model call.
+- **Post-incident review:** `GET /api/incidents/{id}/review` writes the review from the incident's history. The incident page
+  shows it with a copy button.
+- **Corrections are reused:** when a person corrects a cause, a later incident on the same service and failure mode that
+  points at the rejected change goes to review instead. The history names the earlier correction, who made it and why.
+
 **Guardrails (Part II, R16)**
 
 "A prompt is not a guardrail": every check below is code outside the model, and a refused step names its layer.
@@ -235,10 +280,13 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **No real cluster.** Actions change a simulated cluster, and the traffic after an action is simulated:
   the replayed window again, with the failures the action removed turned into successes.
 - **C, D and E are not attributed to a change.** The evidence supports nothing more, so they wait for a person's review.
-- **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
-  and the fix through Git is not built yet.
+- **G:** the direct rollback is refused because the GitOps controller would undo it; the fix goes through Git instead.
+  The 0.7% ↔ 14% flap is not measured.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **Not built yet:** the rest of Part II (the analysis of scenarios I to Q, live telemetry, Git remediation, the load balancer). The injection guardrail is tested on a copy of scenario A with injected text until scenario Q is analysed.
+- **The Git fix's verify step** checks that Git and the cluster hold the planned values; the two-part recovery check (R12) is
+  next. Only daily sync-window schedules are read.
+- **The expected answers for I to Q** are our reading of the statement; the organizers withhold the official ones.
+- **Not built yet:** two-part verification (R12), live telemetry, the platform watching itself, and the load balancer.
 
 ## Setup
 

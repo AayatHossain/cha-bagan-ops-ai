@@ -7,6 +7,7 @@ like any other request; they dry-run unless told otherwise. No tool writes
 incident state directly, and there is no shell or raw cluster tool.
 """
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Callable
 
 from chabagan.core.incidents.errors import CommandRefused
@@ -137,6 +138,8 @@ class Toolbox:
     # ---- propose ----
 
     def _propose_attribution(self, incident: Incident, _arguments: dict) -> ToolResult:
+        if self.incidents.is_counter_dataset(incident.dataset_id):
+            return self._propose_from_counters(incident)
         finding, reasoning = self.incidents.propose_attribution_for(incident)
         if finding is None:
             return ToolResult({"verdict": "none", "reason": "no failure signal in the telemetry", "reasoner": reasoning})
@@ -153,6 +156,25 @@ class Toolbox:
             "reasoner": reasoning,
         }
         return ToolResult(data)
+
+    def _propose_from_counters(self, incident: Incident) -> ToolResult:
+        """Part II data: the attribution over four change sources, ranked by mechanism."""
+        onset = incident.events[0].data.get("onset")
+        analysis = self.incidents.counter_analysis_for(incident.dataset_id, datetime.fromisoformat(onset) if onset else None)
+        cause = analysis.cause.change if analysis.cause and analysis.verdict == "attributed" else None
+        data = {
+            "verdict": analysis.verdict,
+            "summary": analysis.summary,
+            "cause": {"object": cause.target, "change_event": cause.id, "source": cause.source, "fields": analysis.cause_fields} if cause else None,
+            "discriminator": analysis.discriminator,
+            "suspects": [{"change": item.change.id, "source": item.change.source, "verdict": item.verdict, "why": item.reasons[0]}
+                         for item in analysis.suspects if item.verdict != "ruled_out"],
+            "sources_searched": analysis.sources_searched,
+            "evidence": [item["record_id"] for item in analysis.evidence],
+            "missing": analysis.missing,
+            "reasoner": {"reasoner": "counter rules"},
+        }
+        return ToolResult(data, tuple((change.id, change.message) for change in [item.change for item in analysis.suspects]))
 
     def _propose_plan(self, incident: Incident, _arguments: dict) -> ToolResult:
         planned = self.incidents.propose_plan(incident.id, self.incidents.settings.roles().platform.id)

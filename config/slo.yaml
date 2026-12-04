@@ -68,18 +68,23 @@ counter_slos:
   min_requests_per_window: 50     # low-traffic guard: a tier fires only when its long and short windows both hold this many requests
   budgeting_method: occurrences   # occurrences: bad requests / all; timeslices: bad minutes / all minutes
   timeslice_good_ratio: 0.999     # with timeslices, a minute is good when at least this share of its requests succeeded
+  incident_slis: [payments-availability, charge-latency]   # the service-level SLOs that open an incident when they burn
+  incident_lookback: 2h           # the incident began at the first fast burn within this time before the end of the data
   slis:
     - id: payments-availability
+      service: payments-api
       kind: availability
       objective: 0.999
       # The requests payments-api answered, and the calls it made that failed: both are failures users see.
       series:
         - { name: istio_requests_total, match: { reporter: destination, destination_service: payments-api } }
         - { name: istio_requests_total, match: { reporter: source, source_workload: payments-api }, only_bad: true }
+        - { name: istio_requests_total, match: { reporter: waypoint, source_workload: payments-api }, only_bad: true }   # ambient mode
       bad_label: response_code
       bad_pattern: "^5"
       skip_breakdowns: [pod, route]   # these series repeat requests already counted in the totals
     - id: payout-availability
+      service: payments-api
       kind: availability
       objective: 0.999
       series:
@@ -87,6 +92,7 @@ counter_slos:
       bad_label: response_code
       bad_pattern: "^5"
     - id: merchant-availability
+      service: payments-api
       kind: availability
       objective: 0.999
       per_label: merchant             # one SLO per merchant
@@ -95,6 +101,7 @@ counter_slos:
       bad_label: outcome
       bad_pattern: "^error$"
     - id: charge-latency
+      service: payments-api
       kind: latency
       objective: 0.988                # 98.8% of charge requests answered within 300 ms; about 1% are slower on a normal day
       bucket: { name: istio_request_duration_milliseconds_bucket, match: { route: /v1/payments/charge, le: "300" } }

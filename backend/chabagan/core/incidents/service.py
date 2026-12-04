@@ -16,11 +16,23 @@ from typing import Callable, Sequence
 from chabagan.core.attribution.attribute import AttributionReport, attribute
 from chabagan.core.attribution.changes import build_changes
 from chabagan.core.attribution.finding import ATTRIBUTED, Finding
+from chabagan.core.counter_attribution.analyse import CounterAnalysis
+from chabagan.core.counter_attribution.analyse import Telemetry as CounterTelemetry
+from chabagan.core.counter_attribution.analyse import analyse as analyse_counters
+from chabagan.core.counter_attribution.incident import blast_radius as counter_blast
+from chabagan.core.counter_attribution.incident import detect as detect_counters
+from chabagan.core.counter_attribution.incident import finding_record as counter_finding
+from chabagan.core.counter_attribution.incident import indicator_record as counter_indicator
+from chabagan.core.counter_slo.observe import observe_counters
 from chabagan.core.impact.assess import Impact, assess_impact
+from chabagan.core.impact.severity import decide_severity
 from chabagan.core.impact.blast_radius import SERVICE
 from chabagan.core.incidents import cause_review as review_rules
 from chabagan.core.incidents import history as h
 from chabagan.core.incidents.cause_review import ALLOWED_IN, ATTRIBUTE, DECLINE, RETRY, CauseReview
+from chabagan.core.git_remediation.sync_windows import parse_windows
+from chabagan.core.learning.corrections import corrections_from
+from chabagan.core.incidents.counter_replay import open_counter_incident
 from chabagan.core.incidents.detection import detect
 from chabagan.core.incidents.draft import Draft
 from chabagan.core.incidents.errors import CauseNotConfirmed, InvalidInput, NotFound
@@ -152,6 +164,8 @@ class IncidentService:
         dataset = self._dataset(dataset_id)
         roles.require(account, REPLAY)
 
+        if self._counters_only(dataset):
+            return [self._replay_counters(dataset, roles.platform)]
         report, attribution = self._analyse(dataset)
         by_service = {item.service: item for item in attribution.services}
         return [
@@ -378,9 +392,74 @@ class IncidentService:
         recurrence_of = latest.id if latest is not None else None
         impact = self._impact(dataset, observation, detection.lead)
         draft = Draft(self.audit.new_incident_id(), None, self.clock.now(), 0)
-        open_incident(draft, dataset, observation, attribution, detection, platform, recurrence_of, impact)
+        open_incident(draft, dataset, observation, attribution, detection, platform, recurrence_of, impact, self._corrections())
         self.commit(draft)
         return ReplayDecision(service, True, draft.incident_id, detection.reason, detection.notify, recurrence_of=recurrence_of)
+
+    def _corrections(self):
+        """What people corrected on earlier incidents; a new attribution checks it (R14)."""
+        return corrections_from(self.incidents())
+
+    # ---- Part II data: counters, no request rows ----
+
+    def counter_analysis(self, dataset: Dataset, onset) -> CounterAnalysis:
+        """The attribution over four change sources (R10). Reads only: nothing is written."""
+        data = CounterTelemetry(
+            counters=self.telemetry.metrics.counter_series(dataset.id),
+            logs=self.telemetry.logs.log_lines(dataset.id),
+            spans=self.telemetry.traces.trace_spans(dataset.id),
+            changes=self.telemetry.changes.change_records(dataset.id),
+            context=self.telemetry.metrics.dataset_context(dataset.id),
+        )
+        return analyse_counters(data, onset, dataset.window_end, self.settings.safety().emergency_pattern,
+                                self.settings.agent().injection_patterns)
+
+    def counter_analysis_for(self, dataset_id: str, onset=None) -> CounterAnalysis | None:
+        """The analysis of a Part II dataset; the onset is the incident's, or the one its burning SLOs show."""
+        dataset = self._dataset(dataset_id)
+        if not self._counters_only(dataset):
+            return None
+        if onset is None:
+            config = self.settings.slo()
+            report = observe_counters(dataset, config, self.telemetry.metrics)
+            onset = detect_counters(report.results, config.counter_slos, dataset.window_end).onset if report else None
+        return self.counter_analysis(dataset, onset)
+
+    def is_counter_dataset(self, dataset_id: str) -> bool:
+        return self._counters_only(self._dataset(dataset_id))
+
+    def _counters_only(self, dataset: Dataset) -> bool:
+        return not self.telemetry.metrics.request_counts(dataset.id) and bool(self.telemetry.metrics.counter_series(dataset.id))
+
+    def _replay_counters(self, dataset: Dataset, platform: Account) -> ReplayDecision:
+        config = self.settings.slo()
+        report = observe_counters(dataset, config, self.telemetry.metrics)
+        if report is None:
+            return ReplayDecision("", False, None, "No counter SLO is configured (counter_slos in config/slo.yaml).", None)
+        detection = detect_counters(report.results, config.counter_slos, dataset.window_end)
+        if not detection.opens:
+            return ReplayDecision(detection.service, False, None, detection.reason, None)
+
+        analysis = self.counter_analysis(dataset, detection.onset)
+        indicator = counter_indicator(detection.lead, analysis, config.burn_rate_ladder)
+        finding = counter_finding(analysis, detection.service)
+        blast = counter_blast(analysis, indicator, detection.service)
+        severity = decide_severity(indicator, blast, analysis.cause is not None and finding["cause"] is not None, config.burn_rate_ladder)
+        impact = {**severity.record(), "blast_radius": blast,
+                  "amplification": {"measured": False, "note": "Part II counters: retries are not split from first attempts here."}}
+        records = {"indicator": indicator, "finding": finding, "impact": impact}
+
+        latest = self._latest_incident(dataset.id, detection.service)
+        if latest is not None and latest.status in OPEN_STATUSES:
+            draft = self.draft_for(latest)
+            draft.add(h.INDICATOR_COMPUTED, platform, f"Replayed again while {latest.id} is open; no duplicate incident.", data=indicator)
+            self.commit(draft)
+            return ReplayDecision(detection.service, True, latest.id, detection.reason, detection.notify, already_open=True)
+        recurrence_of = latest.id if latest is not None else None
+        draft = Draft(self.audit.new_incident_id(), None, self.clock.now(), 0)
+        open_counter_incident(draft, dataset, detection, analysis, records, platform, recurrence_of, self._corrections())
+        self.commit(draft)
+        return ReplayDecision(detection.service, True, draft.incident_id, detection.reason, detection.notify, recurrence_of=recurrence_of)
 
     def _impact(self, dataset: Dataset, observation: ServiceObservation, lead: Finding | None) -> Impact:
         """Blast radius, retry amplification and severity, from the same records the incident stores."""
@@ -456,6 +535,8 @@ class IncidentService:
             incident_scope=(incident.blast_radius or {}).get("scope", SERVICE),
             approvers=roles.holders(APPROVE_ACTION),
             autonomy=lambda step: self.autonomy_level(incident, step),
+            sync_windows=parse_windows(self.telemetry.metrics.dataset_context(dataset_id).get("sync_windows") or []),
+            gitops_events=self.telemetry.changes.change_records(dataset_id),
         )
 
     def autonomy_level(self, incident: Incident, step: str) -> str:
