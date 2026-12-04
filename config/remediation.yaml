@@ -1,0 +1,7 @@
+# How an approved action changes the cluster (statement R5, R11). A swap by config only.
+#
+#   simulated  the platform writes the new value straight into the simulated cluster
+#   git        the change becomes a pull request on a local stand-in for the infra/mesh repository; it is merged
+#              after the action was approved at the safety gate, and the GitOps controller's sync applies it, so the
+#              controller never fights the fix. An object that no Git repository holds is still changed directly.
+adapter: simulated

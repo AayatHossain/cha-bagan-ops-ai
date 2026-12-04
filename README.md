@@ -325,6 +325,23 @@ outcome, with the time, commit and fixture seed, to [docs/evidence/](docs/eviden
 so a rerun makes no paid calls. [docs/EVIDENCE.md](docs/EVIDENCE.md) compares each scenario with the organizers'
 expected behaviour, labels every result implemented, measured, simulated or proposed, and lists the tests behind each check.
 
+## Architecture
+
+Hexagonal (ports and adapters): the core holds the decisions and imports no database, web, model, Git or HTTP code; the
+adapters plug into its ten ports. [docs/PATTERNS.md](docs/PATTERNS.md) points to every required pattern in the code and the
+test that proves it.
+
+Three ports switch to their second adapter by config alone:
+
+| Port | Config | Choices |
+|---|---|---|
+| Reasoning | [config/agent.yaml](config/agent.yaml) `reasoning.adapter` | `llm`, `rules`, `fault` |
+| Telemetry | [config/telemetry.yaml](config/telemetry.yaml) `source` | `fixtures`, `live` |
+| Remediation | [config/remediation.yaml](config/remediation.yaml) `adapter` | `simulated`, `git` (each change is a merged pull request, then synced) |
+
+Chaos test: `python stack/prove_chaos.py` kills the worker, the Collector and the model adapter in the middle of an
+incident; the action still runs exactly once ([docs/evidence/chaos-run.md](docs/evidence/chaos-run.md)).
+
 ## Known limits
 
 - **No real cluster.** Actions change a simulated cluster, and the traffic after an action is simulated:

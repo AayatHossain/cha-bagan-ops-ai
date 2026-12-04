@@ -1,0 +1,93 @@
+{
+  "started": "2026-12-05T03:21:54+06:00",
+  "incident": "INC-001",
+  "dataset": "corrected/A",
+  "action": "INC-001-P1-A2",
+  "step": "roll_back",
+  "commit": "5c90ae0",
+  "down_at": "2026-12-05T03:21:55+06:00",
+  "during": {
+    "first_send": {
+      "replayed": false,
+      "outcome": null,
+      "status": "EXECUTING"
+    },
+    "second_send": {
+      "replayed": true,
+      "outcome": null,
+      "status": "EXECUTING"
+    },
+    "attribute_while_model_down": {
+      "status": 200,
+      "reasoning_failures": [
+        "no API key is set: put LLM_API_KEY in the .env file"
+      ]
+    },
+    "ready": {
+      "status": "not_ready",
+      "instance": "api-2",
+      "problems": [
+        "worker: last heartbeat 16s ago, over the 15s limit; queued actions are not being applied (expected to run as its own process)"
+      ],
+      "checks": [
+        {
+          "name": "database",
+          "state": "ok",
+          "detail": "read and written"
+        },
+        {
+          "name": "worker",
+          "state": "failing",
+          "detail": "last heartbeat 16s ago, over the 15s limit; queued actions are not being applied (expected to run as its own process)"
+        },
+        {
+          "name": "action_queue",
+          "state": "ok",
+          "detail": "1 action(s) waiting, the oldest for 13s"
+        },
+        {
+          "name": "model",
+          "state": "ok",
+          "detail": "the circuit breaker is closed"
+        }
+      ],
+      "after_seconds": 12.6
+    },
+    "incident_page": 200,
+    "applied_while_worker_down": 0
+  },
+  "back_at": "2026-12-05T03:22:56+06:00",
+  "after": {
+    "execution": {
+      "outcome": "applied",
+      "at": "2026-12-04T21:22:16.878467+00:00"
+    },
+    "records": {
+      "effects": 1,
+      "executed_records": 1,
+      "replayed_records": 1,
+      "records": [
+        {
+          "event_type": "status_changed",
+          "sequence": 11,
+          "actor": "sre-demo",
+          "at": "2026-12-04T21:21:57.213960+00:00"
+        },
+        {
+          "event_type": "action_replayed",
+          "sequence": 12,
+          "actor": "sre-demo",
+          "at": "2026-12-04T21:21:57.231335+00:00"
+        },
+        {
+          "event_type": "action_executed",
+          "sequence": 13,
+          "actor": "auto-agent",
+          "at": "2026-12-04T21:22:16.878467+00:00"
+        }
+      ]
+    },
+    "status": "VERIFYING",
+    "paid_model_calls": 0
+  }
+}
