@@ -2,6 +2,7 @@
 from datetime import datetime, timezone
 
 from chabagan.adapters.roles_config import load_roles
+from chabagan.adapters.safety_config import load_safety_config
 from chabagan.adapters.sqlite_audit import SqliteAuditStore
 from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_notifier import SqliteNotifier
@@ -19,12 +20,18 @@ SRE, PLATFORM_ENGINEER, OWNER, MANAGER, MACHINE = "sre-demo", "platform-demo", "
 def incident_service(database_path, config, reasoner=None, clock=None) -> IncidentService:
     store, evidence = SqliteMetricsStore(database_path), SqliteEvidenceStore(database_path)
     roles = load_roles(shipped_config("roles.yaml"))
+    safety = load_safety_config(shipped_config("safety.yaml"))
     return IncidentService(
         telemetry=Telemetry(metrics=store, logs=evidence, traces=evidence, changes=evidence),
         audit=SqliteAuditStore(database_path),
         clock=clock or FixedClock(WALL_START),
         listeners=[SqliteNotifier(database_path)],
-        settings=Settings(slo=lambda: config, roles=lambda: roles, reasoning=lambda: reasoner or RuleReasoner()),
+        settings=Settings(
+            slo=lambda: config,
+            roles=lambda: roles,
+            reasoning=lambda: reasoner or RuleReasoner(),
+            safety=lambda: safety,
+        ),
     )
 
 

@@ -943,3 +943,11 @@ button.pill {
 select.select-narrow {
   min-width: 200px;
 }
+
+.reason-input {
+  min-width: 260px;
+  padding: 8px 10px;
+  border: var(--outline);
+  border-radius: var(--radius-key);
+  font: 14px/1.4 var(--font);
+}

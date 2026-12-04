@@ -47,6 +47,9 @@ class FakeTelemetry:
     def canary_routes(self, dataset_id: str):
         return list(self._contents.canary_routes)
 
+    def controllers(self, dataset_id: str):
+        return list(self._contents.controllers)
+
 
 class ScriptedReasoner:
     """A stand-in for the model: it answers with the proposals it was given, or fails on purpose."""

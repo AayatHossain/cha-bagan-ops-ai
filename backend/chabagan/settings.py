@@ -13,6 +13,7 @@ class Settings:
     fixtures_dir: Path
     agent_config_path: Path | None = None  # None: the rules reasoner, with no model
     roles_config_path: Path | None = None  # None: the shipped config/roles.yaml
+    safety_config_path: Path | None = None  # None: the shipped config/safety.yaml
     llm_api_key: str | None = None
 
     @classmethod
@@ -24,6 +25,7 @@ class Settings:
             fixtures_dir=_path("CHABAGAN_FIXTURES", "fixtures"),
             agent_config_path=_path("CHABAGAN_AGENT_CONFIG", "config/agent.yaml"),
             roles_config_path=_path("CHABAGAN_ROLES_CONFIG", "config/roles.yaml"),
+            safety_config_path=_path("CHABAGAN_SAFETY_CONFIG", "config/safety.yaml"),
             llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or None,
         )
 

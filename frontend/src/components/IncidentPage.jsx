@@ -5,6 +5,7 @@ import { CAUSE_STATES, severityKind, statusKind, statusLabel } from '../incident
 import HistoryTimeline from './HistoryTimeline.jsx'
 import IncidentCause from './IncidentCause.jsx'
 import IncidentImpact from './IncidentImpact.jsx'
+import IncidentPlan from './IncidentPlan.jsx'
 import Panel from './Panel.jsx'
 import Status from './Status.jsx'
 
@@ -50,6 +51,7 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
           <Detection incident={incident} />
           <IncidentCause incident={incident} actor={actor} onChanged={load} />
           <IncidentImpact incident={incident} actor={actor} onChanged={load} />
+          <IncidentPlan incident={incident} actor={actor} onChanged={load} />
           <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
         </>
       )}

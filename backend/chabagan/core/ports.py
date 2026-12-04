@@ -16,6 +16,7 @@ from chabagan.core.model import (
     RemediationAttempt,
     RequestObservation,
     ServiceEntry,
+    SyncController,
     TraceSpan,
 )
 
@@ -62,6 +63,10 @@ class ChangeEvent(Protocol):
     def remediation_attempts(self, dataset_id: str) -> list[RemediationAttempt]: ...
 
     def canary_routes(self, dataset_id: str) -> list[CanaryRoute]: ...
+
+    def controllers(self, dataset_id: str) -> list[SyncController]:
+        """The GitOps controllers that apply the change history to the cluster."""
+        ...
 
 
 class Reasoning(Protocol):

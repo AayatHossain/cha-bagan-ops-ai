@@ -13,6 +13,7 @@ from chabagan.core.model import (
     RemediationAttempt,
     RequestObservation,
     ServiceEntry,
+    SyncController,
     TraceSpan,
 )
 
@@ -66,6 +67,7 @@ def read_scenario(fixtures_dir: Path, reading: str, scenario: str) -> DatasetCon
             CanaryRoute(route=entry["route"], subset=entry["subset"], weight_percent=entry["weight_percent"])
             for entry in context.get("active_canary_routes", [])
         ],
+        controllers=[_controller(entry) for entry in context.get("controllers", [])],
     )
 
 
@@ -152,6 +154,16 @@ def _config_revision(record: dict) -> ConfigRevision:
         is_emergency=bool(record.get("is_emergency", False)),
         merged_at=_utc(record.get("merged_at")),
         synced_at=_utc(record.get("synced_at")),
+    )
+
+
+def _controller(entry: dict) -> SyncController:
+    return SyncController(
+        name=entry["name"],
+        app=entry.get("app", entry["name"]),
+        path=entry["path"],
+        self_heal=bool(entry.get("self_heal", False)),
+        revert_within_seconds=entry.get("revert_within_seconds"),
     )
 
 

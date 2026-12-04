@@ -46,6 +46,9 @@ class Incident:
     severity_set_by_human: bool = False
     blast_radius: dict | None = None
     amplification: dict | None = None
+    plan: dict | None = None  # the latest fix plan, with every guard's answer
+    action_states: dict[str, dict] = field(default_factory=dict)  # action id -> state, who decided and why
+    escalation: dict | None = None  # why automatic handling stopped, kept after a human resumes
     events: list[HistoryEvent] = field(default_factory=list)
 
     @property
@@ -93,6 +96,14 @@ def _apply(incident: Incident, event: HistoryEvent) -> None:
         _apply_cause(incident, event)
     elif event.event_type == h.SEVERITY_CHANGED:
         _apply_severity(incident, event)
+    elif event.event_type == h.PLAN_PROPOSED:
+        incident.plan = data["plan"]
+        incident.action_states = {action["id"]: {"state": action["gate"]["outcome"]} for action in incident.plan["actions"]}
+    elif event.event_type in (h.ACTION_APPROVED, h.ACTION_REFUSED) and data.get("decision"):
+        # A human's approval or rejection. The gate's own refusals are already in the plan.
+        incident.action_states[event.entity_id] = {"state": data["decision"], "by": event.actor, "reason": data.get("reason")}
+    elif event.event_type == h.INCIDENT_ESCALATED:
+        incident.escalation = {"reason": data["reason"], "by": event.actor, "at": event.at.isoformat(), "evidence": data.get("evidence", [])}
 
 
 def _apply_severity(incident: Incident, event: HistoryEvent) -> None:

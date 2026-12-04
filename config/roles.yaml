@@ -16,6 +16,7 @@ permissions:
   correct_cause:   [sre_on_call, platform_engineer, service_owner]
   decline_cause:   [sre_on_call, platform_engineer, service_owner]
   change_severity: [sre_on_call, engineering_manager]
+  propose_plan:    [sre_on_call, platform_engineer, machine]
   approve_action:  [sre_on_call, platform_engineer]
   reject_action:   [sre_on_call, platform_engineer, service_owner]
   escalate:        [sre_on_call, platform_engineer, engineering_manager]

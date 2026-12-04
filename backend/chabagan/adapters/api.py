@@ -20,6 +20,7 @@ from chabagan.adapters.incident_json import (
 )
 from chabagan.adapters.reasoner_factory import build_reasoner
 from chabagan.adapters.roles_config import load_roles
+from chabagan.adapters.safety_config import load_safety_config
 from chabagan.adapters.sqlite_audit import SqliteAuditStore
 from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_notifier import SqliteNotifier
@@ -45,6 +46,9 @@ REFUSAL_ANSWERS = [
     (refusals.NotPermitted, 403, "NOT_PERMITTED"),
     (refusals.ConcurrentChange, 409, "CONCURRENT_CHANGE"),
     (refusals.TransitionNotAllowed, 409, "WRONG_STATUS"),
+    (refusals.CauseNotConfirmed, 409, "CAUSE_NOT_CONFIRMED"),
+    (refusals.ActionNotPending, 409, "ACTION_NOT_PENDING"),
+    (refusals.RefusedByGuard, 409, "REFUSED_BY_GUARD"),
 ]
 
 
@@ -86,6 +90,20 @@ class IncidentChange(BaseModel):
     reason: str | None = None
 
 
+class ActorRequest(BaseModel):
+    actor: str
+    reason: str | None = None
+
+
+class ApprovalRequest(BaseModel):
+    """Approve or reject one held action, or escalate the incident."""
+
+    actor: str
+    decision: str
+    action_id: str | None = None
+    reason: str | None = None
+
+
 class ApiError(Exception):
     """A failure the caller can act on, sent in the statement's error shape (Section 12)."""
 
@@ -121,6 +139,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             slo=lambda: load_slo_config(settings.slo_config_path),
             roles=roles,
             reasoning=configured_reasoner,
+            safety=lambda: load_safety_config(settings.safety_config_path or shipped_config("safety.yaml")),
         ),
     )
 
@@ -248,6 +267,20 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             review = CauseReview(actor=body.actor, decision=DECLINE, reason=body.reason)
             return incident_to_json(incidents.review_cause(incident_id, review))
         return incident_to_json(incidents.change_severity(incident_id, body.actor, body.severity, body.reason))
+
+    @app.post("/api/incidents/{incident_id}/plans")
+    def propose_plan(incident_id: str, body: ActorRequest):
+        """A fix plan from the recovery ladder, with every guard's answer per action."""
+        return incident_to_json(incidents.propose_plan(incident_id, body.actor))
+
+    @app.post("/api/incidents/{incident_id}/approvals")
+    def decide_action(incident_id: str, body: ApprovalRequest):
+        return incident_to_json(incidents.decide_action(incident_id, body.actor, body.decision, body.action_id, body.reason))
+
+    @app.post("/api/incidents/{incident_id}/resume")
+    def resume(incident_id: str, body: ActorRequest):
+        """A human takes ownership of an escalated incident."""
+        return incident_to_json(incidents.resume(incident_id, body.actor, body.reason))
 
     @app.get("/api/history/{entity_id}")
     def get_history(entity_id: str):

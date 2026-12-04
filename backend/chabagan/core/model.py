@@ -163,6 +163,17 @@ class CanaryRoute:
 
 
 @dataclass(frozen=True)
+class SyncController:
+    """A GitOps controller that applies a repository path to the cluster (Argo CD, Flux)."""
+
+    name: str
+    app: str
+    path: str  # the repository path it applies, for example "infra/mesh"
+    self_heal: bool  # True: it reverts any out-of-band change to what Git holds
+    revert_within_seconds: int | None
+
+
+@dataclass(frozen=True)
 class DatasetContents:
     """Everything one replay stores."""
 
@@ -175,3 +186,4 @@ class DatasetContents:
     config_revisions: Sequence[ConfigRevision] = ()
     remediation_attempts: Sequence[RemediationAttempt] = ()
     canary_routes: Sequence[CanaryRoute] = ()
+    controllers: Sequence[SyncController] = ()

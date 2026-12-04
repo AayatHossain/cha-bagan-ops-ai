@@ -14,14 +14,29 @@ from chabagan.core.attribution.attribute import AttributionReport, attribute
 from chabagan.core.attribution.changes import build_changes
 from chabagan.core.attribution.finding import ATTRIBUTED, Finding
 from chabagan.core.impact.assess import Impact, assess_impact
+from chabagan.core.impact.blast_radius import SERVICE
 from chabagan.core.incidents import cause_review as review_rules
+from chabagan.core.incidents import history as h
 from chabagan.core.incidents.cause_review import ALLOWED_IN, ATTRIBUTE, DECLINE, RETRY, CauseReview
 from chabagan.core.incidents.detection import detect
 from chabagan.core.incidents.draft import Draft
-from chabagan.core.incidents.errors import NotFound
+from chabagan.core.incidents.errors import CauseNotConfirmed, NotFound
 from chabagan.core.incidents.history import HistoryEvent
-from chabagan.core.incidents.incident import Incident, rebuild
-from chabagan.core.incidents.lifecycle import OPEN_STATUSES, check_status
+from chabagan.core.incidents.incident import CONFIRMED, CORRECTED, Incident, rebuild
+from chabagan.core.incidents.lifecycle import ALLOWED_MOVES, OPEN_STATUSES, Status, check_status
+from chabagan.core.incidents.planning_events import (
+    APPROVE,
+    ESCALATE_DECISION,
+    REJECT,
+    check_decision_fields,
+    check_pending,
+    find_action,
+    record_approval,
+    record_human_escalation,
+    record_plan,
+    record_rejection,
+    record_resume,
+)
 from chabagan.core.incidents.records import finding_record, indicator_record
 from chabagan.core.incidents.replay import ReplayDecision, open_incident, record_attribution, record_replay_again
 from chabagan.core.incidents.severity_events import (
@@ -33,9 +48,28 @@ from chabagan.core.incidents.severity_events import (
 from chabagan.core.indicator import user_visible
 from chabagan.core.model import Dataset
 from chabagan.core.observe import ObserveReport, ServiceObservation, observe
+from chabagan.core.planning.guards import GateContext, GateDecision, run_gate
+from chabagan.core.planning.ladder import Plan
+from chabagan.core.planning.plan_builder import PlanInput, build_plan
+from chabagan.core.planning.safety_config import SafetyConfig
 from chabagan.core.ports import AuditStore, ChangeEvent, Clock, LogQuery, MetricsQuery, Notification, Reasoning, TraceQuery
-from chabagan.core.roles import CHANGE_SEVERITY, REPLAY, Account, Roles
+from chabagan.core.roles import (
+    APPROVE_ACTION,
+    CHANGE_SEVERITY,
+    ESCALATE,
+    PROPOSE_PLAN,
+    REJECT_ACTION,
+    REPLAY,
+    RESUME,
+    Account,
+    Roles,
+)
 from chabagan.core.slo_config import SloConfig
+
+
+DECISION_PERMISSIONS = {APPROVE: APPROVE_ACTION, REJECT: REJECT_ACTION, ESCALATE_DECISION: ESCALATE}
+# The statuses an incident may be escalated from.
+ESCALATABLE = {status for status, moves in ALLOWED_MOVES.items() if Status.ESCALATED in moves}
 
 
 @dataclass(frozen=True)
@@ -55,6 +89,7 @@ class Settings:
     slo: Callable[[], SloConfig]
     roles: Callable[[], Roles]
     reasoning: Callable[[], Reasoning]
+    safety: Callable[[], SafetyConfig]
 
 
 class IncidentService:
@@ -157,6 +192,62 @@ class IncidentService:
         self.commit(draft)
         return self.incident(incident_id)
 
+    def propose_plan(self, incident_id: str, actor: str) -> Incident:
+        """Build a fix plan from the ladder and put every action through the safety gate."""
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        roles.require(account, PROPOSE_PLAN)
+        check_status(incident.status, {Status.ATTRIBUTED, Status.PLANNING}, "plan a fix")
+        if incident.cause_state not in (CONFIRMED, CORRECTED):
+            raise CauseNotConfirmed(
+                "The cause is still a proposal; a fix is planned only for a cause a human confirmed.",
+                "Confirm or correct the cause first (POST /api/incidents/{id}/attribution).",
+            )
+
+        plan, gate = self._plan(incident, roles)
+        draft = self.draft_for(incident)
+        record_plan(draft, incident, plan, gate, account, roles.platform)
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def decide_action(self, incident_id: str, actor: str, decision: str, action_id: str | None, reason: str | None) -> Incident:
+        """Approve or reject a held action, or escalate the incident to a human (Section 11, approvals)."""
+        check_decision_fields(decision, action_id, reason)
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        action = find_action(incident, action_id) if decision != ESCALATE_DECISION else None
+        roles.require(account, DECISION_PERMISSIONS[decision])
+        if action is not None:
+            check_status(incident.status, {Status.AWAITING_APPROVAL}, f"{decision} an action")
+            check_pending(incident, action)
+        else:
+            check_status(incident.status, ESCALATABLE, "escalate")
+
+        draft = self.draft_for(incident)
+        if decision == APPROVE:
+            record_approval(draft, action, reason, account)
+        elif decision == REJECT:
+            record_rejection(draft, action, reason, account)
+        else:
+            record_human_escalation(draft, reason, account)
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def resume(self, incident_id: str, actor: str, reason: str | None) -> Incident:
+        """A human takes ownership of an escalated incident; planning starts again, the escalation stays on record."""
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        roles.require(account, RESUME)
+        check_status(incident.status, {Status.ESCALATED}, "resume")
+
+        draft = self.draft_for(incident)
+        record_resume(draft, incident, reason, account)
+        self.commit(draft)
+        return self.incident(incident_id)
+
     # ---- Shared machinery for the command modules ----
 
     def draft_for(self, incident: Incident) -> Draft:
@@ -227,6 +318,36 @@ class IncidentService:
         if found is None:
             raise NotFound("telemetry for service", incident.service, "The dataset holds no requests for this service.")
         record_attribution(draft, found, detect(observation, found.findings), platform)
+
+    def _plan(self, incident: Incident, roles: Roles) -> tuple[Plan, dict[str, GateDecision]]:
+        dataset_id = incident.dataset_id
+        changes = self._changes(dataset_id)
+        safety = self.settings.safety()
+        number = 1 + sum(1 for event in incident.events if event.event_type == h.PLAN_PROPOSED)
+        scope = (incident.blast_radius or {}).get("scope", SERVICE)
+        plan = build_plan(
+            PlanInput(
+                plan_id=f"{incident.id}-P{number}",
+                service=incident.service,
+                cause=incident.cause,
+                lead=incident.lead_finding,
+                blast_radius=incident.blast_radius or {"routes": [], "scope": scope, "scope_name": incident.service},
+                changes=changes,
+                canary_routes=self.telemetry.changes.canary_routes(dataset_id),
+            ),
+            safety,
+        )
+        context = GateContext(
+            now=incident.telemetry_now(self.clock.now()),
+            safety=safety,
+            changes=changes,
+            controllers=self.telemetry.changes.controllers(dataset_id),
+            logs=self.telemetry.logs.log_lines(dataset_id),
+            metrics=self.telemetry.metrics.metric_series(dataset_id),
+            incident_scope=scope,
+            approvers=roles.holders(APPROVE_ACTION),
+        )
+        return plan, {action.id: run_gate(action, context) for action in plan.actions}
 
     def _changes(self, dataset_id: str):
         changes = self.telemetry.changes

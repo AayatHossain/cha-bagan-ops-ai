@@ -1,0 +1,16 @@
+# When the platform may act on its own (statement Decision 3).
+# Every action also goes through the safety gate; see backend/chabagan/core/planning/guards.py.
+
+# A change made by a human within this time is never reverted automatically.
+human_change_hold: 30m
+
+# A commit message matching this is a declared emergency: proposed, never auto-reverted.
+emergency_pattern: "^EMERGENCY-"
+
+# Authors matching this are machines (bots and service accounts), not human principals.
+machine_principal_pattern: "(^|[^a-z])bot@|^system:serviceaccount:"
+
+# Routes whose requests are safe to send twice. Retrying any other failing route is non-idempotent
+# (a payment charge sent twice may be charged twice).
+idempotent_routes:
+  - "/status$"

@@ -100,8 +100,8 @@ def _condition(key: str, value: object) -> Condition:
 def _tier(item: dict) -> BurnTier:
     return BurnTier(
         tier=int(item["tier"]),
-        long_window=_duration(item["long"]),
-        short_window=_duration(item["short"]),
+        long_window=parse_duration(item["long"]),
+        short_window=parse_duration(item["short"]),
         factor=float(item["factor"]),
         action=str(item["action"]),
     )
@@ -120,7 +120,7 @@ def _whole_number(value: object, name: str) -> int:
     return value
 
 
-def _duration(text: str) -> timedelta:
+def parse_duration(text: str) -> timedelta:
     """'5m', '6h' or '3d' as a timedelta."""
     match = _DURATION.match(str(text))
     if not match:

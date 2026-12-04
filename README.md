@@ -63,6 +63,28 @@ The platform's cause is only a proposal until a person answers it on the inciden
   SEV-2 when the failures are confined to a subset, SEV-3 with no user-visible failure, UNATTRIBUTED when no cause is supported.
   A person can change it with a reason (`PATCH /api/incidents/{id}`); after that the platform leaves it alone.
 
+**The fix plan**
+
+Once a person has confirmed the cause, **Plan the fix** builds a plan from the recovery ladder
+(retry with backoff, refresh, circuit-break, fall back, roll back, quarantine, escalate), least invasive first.
+Each action states whether it is idempotent, whether and how it can be undone, and how far it reaches.
+
+Every action then goes through the **safety gate**, a chain of separate checks; each answer names its check:
+
+| Check | Holds or refuses when |
+|---|---|
+| human-change | a person changed the target less than 30 minutes ago (holds, naming the author and the age) |
+| emergency-change | the commit message matches `^EMERGENCY-` (holds) |
+| self-heal-controller | a GitOps controller with self-heal owns the target, so a direct change would be undone (refuses, with the evidence of both writers) |
+| idempotency | the action may take effect twice or cannot be undone (holds) |
+| blast-radius | the action reaches further than the incident (holds) |
+| approval | any check above held: a person with the right role must approve |
+
+A held action waits for **Approve** or **Reject** (with a reason). A refused action cannot be approved: the incident escalates
+with its evidence, and a person takes it over with **Take ownership and resume planning**. A fix that already failed
+(scenario H) is not tried again. The model's reading of the change's intent is shown, but the checks decide.
+The hold time, the emergency pattern and who counts as a person are in [config/safety.yaml](config/safety.yaml).
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -70,11 +92,11 @@ The accounts and what each role may do are in [config/roles.yaml](config/roles.y
 
 | Account | Role | May |
 |---|---|---|
-| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, approve, escalate |
-| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, approve, escalate |
+| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, plan, approve, escalate, resume |
+| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, plan, approve, escalate, resume |
 | `owner-demo` | Service owner | confirm or correct a cause, reject an action |
 | `manager-demo` | Engineering manager | change severity, escalate |
-| `auto-agent` | The platform itself | replay and propose; it never confirms a cause or approves an action |
+| `auto-agent` | The platform itself | replay, propose causes and plans; it never confirms a cause or approves an action |
 
 ## Which reading we use
 
@@ -110,7 +132,7 @@ Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to
 
 ## Not built yet
 
-- The fix plan, applying a fix and verifying recovery (the next steps of the plan).
+- Applying an approved fix and verifying recovery (the next steps of the plan).
 
 ## Setup
 
@@ -184,11 +206,13 @@ backend/chabagan/core/       the rules and calculations (no framework, database 
 backend/chabagan/core/attribution/   failure modes, change history, the checks on a proposal and the cause decision
 backend/chabagan/core/incidents/     detection, the incident lifecycle, history events and the incident commands
 backend/chabagan/core/impact/        dependency graph, blast radius, retry amplification and severity
+backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page
 config/slo.yaml              all SLO numbers
 config/agent.yaml            which reasoner is used, and the hourly limit on model calls
 config/roles.yaml            demo accounts and what each role may do
+config/safety.yaml           when the platform may act on its own: hold time, emergency pattern, who is a person
 fixtures/                    the organizers' scenario data
 ```

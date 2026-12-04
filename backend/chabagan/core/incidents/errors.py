@@ -51,3 +51,15 @@ class ConcurrentChange(CommandRefused):
 
     def __init__(self, incident_id: str):
         super().__init__(f"{incident_id} changed while this request was handled.", "Reload the incident and retry.")
+
+
+class CauseNotConfirmed(CommandRefused):
+    """A fix is planned only for a cause a human confirmed: a generated cause must not drive a remediation."""
+
+
+class ActionNotPending(CommandRefused):
+    """The action is not waiting for a decision (already approved, rejected, allowed or refused)."""
+
+
+class RefusedByGuard(CommandRefused):
+    """A guard refused the action outright; an approval cannot override it."""

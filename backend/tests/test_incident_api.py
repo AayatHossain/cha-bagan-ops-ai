@@ -140,3 +140,42 @@ def test_patch_can_move_an_incident_back_to_review(client):
     response = client.patch(f"/api/incidents/{decision['incident_id']}", json=body)
 
     assert response.json()["status"] == "NEEDS_REVIEW"
+
+
+def test_a_plan_needs_a_confirmed_cause_then_holds_the_rollback_for_approval(client):
+    (decision,) = _replay(client, "A").json()
+    incident_id = decision["incident_id"]
+
+    early = client.post(f"/api/incidents/{incident_id}/plans", json={"actor": "sre-demo"})
+    client.post(f"/api/incidents/{incident_id}/attribution", json=WORKED_ATTRIBUTION)
+    planned = client.post(f"/api/incidents/{incident_id}/plans", json={"actor": "sre-demo"}).json()
+
+    assert (early.status_code, early.json()["error"]) == (409, "CAUSE_NOT_CONFIRMED")
+    assert planned["status"] == "AWAITING_APPROVAL"
+    roll_back = next(action for action in planned["plan"]["actions"] if action["step"] == "roll_back")
+    approved = client.post(
+        f"/api/incidents/{incident_id}/approvals",
+        json={"actor": "sre-demo", "decision": "approve", "action_id": roll_back["id"], "reason": "checked with the author"},
+    )
+    assert approved.status_code == 200 and approved.json()["action_states"][roll_back["id"]]["state"] == "approved"
+
+    again = client.post(
+        f"/api/incidents/{incident_id}/approvals",
+        json={"actor": "sre-demo", "decision": "approve", "action_id": roll_back["id"]},
+    )
+    assert (again.status_code, again.json()["error"]) == (409, "ACTION_NOT_PENDING")
+
+
+def test_an_escalated_incident_is_resumed_by_a_human(client):
+    (decision,) = _replay(client, "A").json()
+    incident_id = decision["incident_id"]
+    client.post(f"/api/incidents/{incident_id}/attribution", json=WORKED_ATTRIBUTION)
+    client.post(f"/api/incidents/{incident_id}/plans", json={"actor": "sre-demo"})
+
+    escalated = client.post(
+        f"/api/incidents/{incident_id}/approvals", json={"actor": "sre-demo", "decision": "escalate", "reason": "needs the ledger team"}
+    )
+    resumed = client.post(f"/api/incidents/{incident_id}/resume", json={"actor": "sre-demo", "reason": "ledger team joined"})
+
+    assert escalated.json()["status"] == "ESCALATED" and resumed.json()["status"] == "PLANNING"
+    assert resumed.json()["escalation"]["reason"] == "needs the ledger team"

@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from chabagan.core.model import CanaryRoute, ConfigRevision, DatasetContents, LogLine, RemediationAttempt, TraceSpan
+from chabagan.core.model import CanaryRoute, ConfigRevision, DatasetContents, LogLine, RemediationAttempt, SyncController, TraceSpan
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS log_lines (
@@ -71,9 +71,17 @@ CREATE TABLE IF NOT EXISTS canary_routes (
     subset         TEXT NOT NULL,
     weight_percent REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS sync_controllers (
+    dataset_id            TEXT NOT NULL,
+    name                  TEXT NOT NULL,
+    app                   TEXT NOT NULL,
+    path                  TEXT NOT NULL,
+    self_heal             INTEGER NOT NULL,
+    revert_within_seconds INTEGER
+);
 """
 
-_TABLES = ("log_lines", "trace_spans", "config_revisions", "remediation_attempts", "canary_routes")
+_TABLES = ("log_lines", "trace_spans", "config_revisions", "remediation_attempts", "canary_routes", "sync_controllers")
 
 
 class SqliteEvidenceStore:
@@ -111,6 +119,13 @@ class SqliteEvidenceStore:
             connection.executemany(
                 "INSERT INTO canary_routes VALUES (?, ?, ?, ?)",
                 [(dataset_id, route.route, route.subset, route.weight_percent) for route in contents.canary_routes],
+            )
+            connection.executemany(
+                "INSERT INTO sync_controllers VALUES (?, ?, ?, ?, ?, ?)",
+                [
+                    (dataset_id, item.name, item.app, item.path, int(item.self_heal), item.revert_within_seconds)
+                    for item in contents.controllers
+                ],
             )
 
     def log_lines(self, dataset_id: str) -> list[LogLine]:
@@ -183,6 +198,18 @@ class SqliteEvidenceStore:
         return [
             CanaryRoute(route=row["route"], subset=row["subset"], weight_percent=row["weight_percent"])
             for row in self._rows("canary_routes", dataset_id, order_by="rowid")
+        ]
+
+    def controllers(self, dataset_id: str) -> list[SyncController]:
+        return [
+            SyncController(
+                name=row["name"],
+                app=row["app"],
+                path=row["path"],
+                self_heal=bool(row["self_heal"]),
+                revert_within_seconds=row["revert_within_seconds"],
+            )
+            for row in self._rows("sync_controllers", dataset_id, order_by="rowid")
         ]
 
     def _rows(self, table: str, dataset_id: str, order_by: str) -> list[sqlite3.Row]:
