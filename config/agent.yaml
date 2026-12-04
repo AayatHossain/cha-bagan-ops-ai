@@ -1,0 +1,16 @@
+# Which reasoner reads the evidence in the Attribute stage.
+#
+#   llm    a language model reads the evidence and proposes the cause.
+#          The rules check every proposal before anything is attributed.
+#   rules  deterministic rules only, no model. Also the fallback when the model cannot answer.
+#   fault  replays the organizers' faulty model outputs, to show that they are refused.
+#
+# The API key is never written here. Put it in the .env file (see .env.example).
+reasoning:
+  adapter: llm
+  llm:
+    provider: openai              # any service with the OpenAI chat completions API works
+    model: gpt-5.4-mini
+    endpoint: https://api.openai.com/v1
+    timeout_seconds: 30
+    reasoning_effort: low         # remove this line for a model that does not accept it

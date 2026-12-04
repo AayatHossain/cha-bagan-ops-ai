@@ -1,10 +1,10 @@
 // Brand, the pipeline stages, and the scenario picker.
 import { PLATFORM_READING, READING_LABELS } from '../readings.js'
 
-// Only Observe is built so far; the later stages are shown so the pipeline is visible.
+// Every stage is shown so the pipeline is visible; only the built ones can be opened.
 const STAGES = ['Observe', 'Attribute', 'Decide', 'Remediate', 'Verify']
 
-export default function TopBar({ datasets, datasetId, onChoose, refreshSeconds }) {
+export default function TopBar({ datasets, datasetId, onChoose, stage, builtStages, onStage, refreshSeconds }) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -14,17 +14,28 @@ export default function TopBar({ datasets, datasetId, onChoose, refreshSeconds }
       </a>
 
       <nav className="stages" aria-label="Pipeline stages">
-        {STAGES.map((stage) =>
-          stage === 'Observe' ? (
-            <span key={stage} className="pill pill-active" aria-current="page">
-              {stage}
-            </span>
-          ) : (
-            <span key={stage} className="pill pill-disabled" aria-disabled="true" title="Built in a later phase">
-              {stage}
-            </span>
-          ),
-        )}
+        {STAGES.map((name) => {
+          const id = name.toLowerCase()
+          if (!builtStages.includes(id)) {
+            return (
+              <span key={id} className="pill pill-disabled" aria-disabled="true" title="Built in a later phase">
+                {name}
+              </span>
+            )
+          }
+          const active = id === stage
+          return (
+            <button
+              key={id}
+              type="button"
+              className={active ? 'pill pill-active' : 'pill pill-link'}
+              aria-current={active ? 'page' : undefined}
+              onClick={() => onStage(id)}
+            >
+              {name}
+            </button>
+          )
+        })}
       </nav>
 
       <div className="topbar-tools">

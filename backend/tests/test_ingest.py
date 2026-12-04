@@ -2,6 +2,7 @@
 from datetime import datetime, timedelta, timezone
 
 from chabagan.adapters.fixtures import PART1, read_scenario
+from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_store import SqliteMetricsStore
 from chabagan.core.model import DatasetContents
 
@@ -58,3 +59,15 @@ def test_store_returns_only_the_service_and_time_range_asked_for(tmp_path):
     found = store.request_observations(dataset.id, "payments-api", START, START + timedelta(seconds=1))
     assert [r.id for r in found] == ["REQ-00001", "REQ-00002"]
     assert found[1].timestamp == START + timedelta(seconds=0.5)
+
+
+def test_evidence_is_stored_and_a_replay_does_not_duplicate_it(tmp_path):
+    contents = read_scenario(FIXTURES_DIR, "corrected", "H")
+    evidence = SqliteEvidenceStore(tmp_path / "evidence.db")
+    evidence.replace_evidence(contents)
+    evidence.replace_evidence(contents)
+
+    assert evidence.log_lines(contents.dataset.id) == list(contents.log_lines)
+    assert evidence.trace_spans(contents.dataset.id) == list(contents.trace_spans)
+    assert evidence.config_revisions(contents.dataset.id) == list(contents.config_revisions)
+    assert evidence.remediation_attempts(contents.dataset.id) == list(contents.remediation_attempts)

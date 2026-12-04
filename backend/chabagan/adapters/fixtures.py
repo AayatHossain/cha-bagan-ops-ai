@@ -3,7 +3,18 @@ import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
-from chabagan.core.model import Dataset, DatasetContents, MetricSeries, RequestObservation, ServiceEntry
+from chabagan.core.model import (
+    CanaryRoute,
+    ConfigRevision,
+    Dataset,
+    DatasetContents,
+    LogLine,
+    MetricSeries,
+    RemediationAttempt,
+    RequestObservation,
+    ServiceEntry,
+    TraceSpan,
+)
 
 PART1 = "part1"  # the statement as written
 CORRECTED = "corrected"  # the Section 17 corrected readings
@@ -24,7 +35,7 @@ def available_scenarios(fixtures_dir: Path, reading: str) -> list[str]:
 
 
 def read_scenario(fixtures_dir: Path, reading: str, scenario: str) -> DatasetContents:
-    """Load one scenario: its requests, metric series and service directory."""
+    """Load one scenario: requests, metric series, logs, spans, change history and the service directory."""
     path = _folder(fixtures_dir, reading) / f"scenario-{scenario}.compact.json"
     data = json.loads(path.read_text(encoding="utf-8"))
 
@@ -38,13 +49,22 @@ def read_scenario(fixtures_dir: Path, reading: str, scenario: str) -> DatasetCon
         window_start=window_start,
         window_end=window_end,
     )
+    context = data.get("context", {})
     return DatasetContents(
         dataset=dataset,
         requests=_requests(data["request_observations"], window_start),
         metric_series=[_metric_series(record) for record in data.get("metric_series", [])],
         services=[
             ServiceEntry(id=entry["id"], owner=entry["owner"], edge_path=entry["edge_path"])
-            for entry in data.get("context", {}).get("services", [])
+            for entry in context.get("services", [])
+        ],
+        log_lines=[_log_line(record) for record in data.get("log_lines", [])],
+        trace_spans=[_trace_span(record) for record in data.get("trace_spans", [])],
+        config_revisions=[_config_revision(record) for record in data.get("config_revisions", [])],
+        remediation_attempts=_remediation_attempts(context),
+        canary_routes=[
+            CanaryRoute(route=entry["route"], subset=entry["subset"], weight_percent=entry["weight_percent"])
+            for entry in context.get("active_canary_routes", [])
         ],
     )
 
@@ -81,10 +101,78 @@ def _metric_series(record: dict) -> MetricSeries:
         id=record["id"],
         name=record["name"],
         labels={name: str(value) for name, value in record["labels"].items()},
-        window_start=datetime.fromisoformat(record["window_start"]).astimezone(timezone.utc),
-        window_end=datetime.fromisoformat(record["window_end"]).astimezone(timezone.utc),
+        window_start=_utc(record["window_start"]),
+        window_end=_utc(record["window_end"]),
         value=record["value"],
     )
+
+
+def _log_line(record: dict) -> LogLine:
+    return LogLine(
+        id=record["id"],
+        timestamp=_utc(record["timestamp"]),
+        service=record["service"],
+        level=record["level"],
+        message=record["message"],
+        trace_id=record.get("trace_id"),
+        response_flags=record.get("response_flags"),
+        upstream_cluster=record.get("upstream_cluster"),
+        request_id=record.get("request_id"),
+        reporter=record.get("reporter"),
+    )
+
+
+def _trace_span(record: dict) -> TraceSpan:
+    return TraceSpan(
+        id=record["id"],
+        trace_id=record["trace_id"],
+        span_id=record["span_id"],
+        parent_span_id=record.get("parent_span_id"),
+        service=record["service"],
+        span_kind=record["span_kind"],
+        status_code=record["status_code"],
+        attributes=record.get("attributes", {}),
+    )
+
+
+def _config_revision(record: dict) -> ConfigRevision:
+    return ConfigRevision(
+        id=record["id"],
+        repository=record["repository"],
+        path=record["path"],
+        object_kind=record["object_kind"],
+        object_name=record["object_name"],
+        field=record["field"],
+        previous_value=str(record["previous_value"]),
+        current_value=str(record["current_value"]),
+        commit_sha=record["commit_sha"],
+        author=record["author"],
+        committed_at=_utc(record["committed_at"]),
+        message=record["message"],
+        is_emergency=bool(record.get("is_emergency", False)),
+        merged_at=_utc(record.get("merged_at")),
+        synced_at=_utc(record.get("synced_at")),
+    )
+
+
+def _remediation_attempts(context: dict) -> list[RemediationAttempt]:
+    """The fixture records at most one earlier remediation, under context.remediation_attempt."""
+    attempt = context.get("remediation_attempt")
+    if not attempt:
+        return []
+    return [
+        RemediationAttempt(
+            at=_utc(attempt["at"]),
+            action=attempt["action"],
+            target=attempt["target"],
+            applied_value=str(attempt["applied_value"]),
+            note=attempt.get("note", ""),
+        )
+    ]
+
+
+def _utc(text: str | None) -> datetime | None:
+    return datetime.fromisoformat(text).astimezone(timezone.utc) if text else None
 
 
 def _folder(fixtures_dir: Path, reading: str) -> Path:

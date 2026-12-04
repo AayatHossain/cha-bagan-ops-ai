@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from chabagan.adapters.fixtures import READINGS, available_scenarios, read_scenario
+from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_store import SqliteMetricsStore
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.observe import observe
@@ -46,16 +47,23 @@ timezone:
 def database_path(tmp_path_factory) -> Path:
     """A database holding every Part I scenario in both readings."""
     path = tmp_path_factory.mktemp("data") / "test.db"
-    store = SqliteMetricsStore(path)
+    store, evidence = SqliteMetricsStore(path), SqliteEvidenceStore(path)
     for reading in READINGS:
         for scenario in available_scenarios(FIXTURES_DIR, reading):
-            store.replace_dataset(read_scenario(FIXTURES_DIR, reading, scenario))
+            contents = read_scenario(FIXTURES_DIR, reading, scenario)
+            store.replace_dataset(contents)
+            evidence.replace_evidence(contents)
     return path
 
 
 @pytest.fixture(scope="session")
 def store(database_path) -> SqliteMetricsStore:
     return SqliteMetricsStore(database_path)
+
+
+@pytest.fixture(scope="session")
+def evidence(database_path) -> SqliteEvidenceStore:
+    return SqliteEvidenceStore(database_path)
 
 
 @pytest.fixture

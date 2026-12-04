@@ -175,3 +175,78 @@ def test_a_configured_service_with_no_requests_is_reported_as_no_data(client, co
 
 def test_a_service_with_requests_has_data(client):
     assert client.get("/api/observe", params={"dataset": "corrected/E"}).json()["services"][0]["has_data"] is True
+
+
+def test_attribute_names_the_cause_and_embeds_the_evidence_records(client):
+    response = client.get("/api/attribute", params={"dataset": "corrected/A"})
+    assert response.status_code == 200
+
+    (finding,) = response.json()["services"][0]["findings"]
+    assert finding["verdict"] == "attributed"
+    assert finding["cause"]["change"]["object_ref"] == "DestinationRule/ledger-service"
+    assert finding["cause"]["fields"][0] == {
+        "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+        "previous_value": "200",
+        "current_value": "20",
+        "revision_id": "CFG-014",
+    }
+    # An evidence link opens the record itself: the metric's labels, the raw log message, the span's whole trace.
+    records = {item["kind"]: item["record"] for item in finding["evidence"]}
+    assert records["metric"]["labels"]
+    assert "overflow" in records["log"]["message"]
+    assert {entry["service"] for entry in records["span"]["trace"]} == {"gateway-edge", "payments-api"}
+
+
+def test_attribute_declines_with_the_missing_evidence_named(client):
+    (finding,) = client.get("/api/attribute", params={"dataset": "corrected/E"}).json()["services"][0]["findings"]
+
+    assert finding["verdict"] == "needs_review"
+    assert finding["cause"] is None
+    assert finding["call_path"]["pod"]
+    assert finding["review_reason"] and finding["missing"]
+
+
+def test_attribute_shows_who_read_the_evidence_and_how_it_was_checked(client):
+    service = client.get("/api/attribute", params={"dataset": "corrected/A"}).json()["services"][0]
+
+    assert service["reasoning"]["reasoner"] == "rules" and service["reasoning"]["available"] is True
+    (finding,) = service["findings"]
+    assert finding["proposal"]["cause"]["change_event"] == "a41f9c2"
+    assert finding["checks"] and all(check["passed"] for check in finding["checks"])
+
+
+def test_a_failing_reasoner_is_shown_and_the_findings_wait_for_review(database_path, config_path, tmp_path):
+    agent_file = tmp_path / "agent.yaml"
+    agent_file.write_text("reasoning: {adapter: fault}", encoding="utf-8")
+    settings = Settings(
+        database_path=database_path,
+        slo_config_path=config_path,
+        fixtures_dir=PROJECT_ROOT / "fixtures",
+        agent_config_path=agent_file,
+    )
+
+    response = TestClient(create_app(settings)).get("/api/attribute", params={"dataset": "corrected/A"})
+
+    service = response.json()["services"][0]
+    assert response.status_code == 200  # the observations stay available
+    assert service["reasoning"]["available"] is False and "LLM-F1" in service["reasoning"]["failure"]
+    (finding,) = service["findings"]
+    assert finding["verdict"] == "needs_review"
+    assert finding["cause"]["change"]["id"] == "a41f9c2" and finding["evidence"]
+
+
+def test_observations_and_revisions_list_the_stored_records(client):
+    observations = client.get("/api/observations", params={"dataset": "corrected/A"}).json()
+    revisions = client.get("/api/revisions", params={"dataset": "corrected/A"}).json()
+
+    assert [len(observations[kind]) for kind in ("metric_series", "log_lines", "trace_spans")] == [8, 3, 5]
+    assert {revision["commit_sha"] for revision in revisions} == {"7c21e0b", "a41f9c2"}
+    assert revisions[-1]["synced_at"] is not None  # commit, merge and sync times are kept apart
+
+
+@pytest.mark.parametrize("path", ["/api/attribute", "/api/observations", "/api/revisions"])
+def test_evidence_routes_report_an_unknown_dataset(client, path):
+    response = client.get(path, params={"dataset": "corrected/Z"})
+
+    assert response.status_code == 404
+    assert response.json()["error"] == "DATASET_NOT_FOUND"

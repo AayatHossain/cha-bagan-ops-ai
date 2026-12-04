@@ -3,17 +3,33 @@
 An incident platform for the Kolapata Pay service mesh, built for the AI Builders Hackathon 2026.
 
 It follows one pipeline: **Observe → Attribute → Decide → Remediate → Verify**.
-This version covers the first stage, **Observe**: it answers "is the service really failing for users, and how fast?"
+This version covers the first two stages:
+
+- **Observe** answers "is the service really failing for users, and how fast?"
+- **Attribute** answers "what exactly caused it?" An AI model reads the evidence and proposes the cause; fixed rules check the proposal.
 
 ## What works now
 
-- Loads the organizers' scenarios (A–H, as written and corrected) into a SQLite database: requests, metric series and the service list.
+**Observe**
+
+- Loads the organizers' scenarios (A–H, as written and corrected) into a SQLite database: requests, metric series, logs, trace spans, change history and the service list.
 - Calculates the **user-visible error rate**, leaving out canary traffic, mesh rate-limited requests and retries.
 - Shows what each exclusion removed, and what the error rate would be without it.
 - Reports the traffic it leaves out: **canary health**, **shed rate** and **retry load**, checked against the mesh's own counters.
 - Lists the services that have no user-visible indicator, with their internal metrics.
 - Calculates the **burn rate** over a long and a short window, for each tier of the alert ladder.
 - Reads every number (objective, exclusions, ladder) from [config/slo.yaml](config/slo.yaml).
+
+**Attribute**
+
+- An AI model reads the logs, trace spans, metrics and change history, and proposes what failed and why (see [The AI step](#the-ai-step)).
+- Tells apart the failures that look alike: connection pool overflow, no healthy upstream, an error from the upstream itself,
+  rate limiting, exhausted retries and a crashing pod.
+- Names the **cause**: the object, the field, the old and new value, and the commit (or remediation) that changed it.
+- Backs every cause with at least one metric series, one log line and one trace span. Each one opens to show the stored record.
+- Lists what it **ruled out**, for example "the upstream is down", and what is **still unknown**.
+- **Declines** when the evidence is not enough, and names the evidence that is missing. It never blames the nearest service.
+- Picks the cause by how the failure works, not by which change is newest. No service name, record id or commit is written in the code.
 
 ## Which reading we use
 
@@ -24,6 +40,32 @@ The statement lets a team choose between the numbers as written in Part I and th
   We assume the observed error rate held for the whole window (`missing_history: rate_held` in `config/slo.yaml`).
   Set it to `clean_prior` to assume no errors before the data starts; scenario A's 1-hour burn rate is then 11.8× instead of 142×.
 - **Alert tiers:** tiers 1 and 2 page a human; tiers 3 and 4 raise a ticket (Section 17, item 11).
+- **Overflow metrics:** `upstream_rq_pending_overflow` is the metric that counts the 503s and `upstream_cx_overflow`
+  is the leading indicator (Section 17, item 2). Part I names them the other way round.
+
+## The AI step
+
+- **Model:** `gpt-5.4-mini` through the OpenAI API. The model name and endpoint are in [config/agent.yaml](config/agent.yaml),
+  so another model (or a local one with the same API) needs no code change.
+- **Input:** the stored records of one service: request counts, metric series, log lines, trace spans and the change history.
+  The model is not given the rules' answer. Text inside logs and commit messages is passed as data, and the model is told never to follow it.
+- **Output:** for each failure, the failure mode, the call path, the cited record ids, the change it blames, what it ruled out,
+  its reading of the intent behind the change, what is still unknown, and a short account for the operator. No confidence percentages.
+- **Where rules decide:** the model only proposes. A cause is attributed only when every check passes: the cited records exist,
+  the reading does not contradict the proxy's own flags, the services are real and named in the records, the change is in the history
+  with those exact values, that change can produce this failure, a metric, a log line and a trace span support it, and another explanation is ruled out.
+  Anything else goes to **Needs review**, with both views shown.
+- **When the model is unavailable:** the page says so, the observations stay, the fixed rules read the evidence, and every finding waits for a reviewer.
+- **What you can see:** the page shows the model's exact input and output, its account of each finding, and the result of every check.
+- **A limitation we saw:** the model once wrote a service name where a pod name belongs. The call-path check refused that proposal and the finding went to review.
+- Answers are cached by content, so the same evidence is sent to the model once. One scenario costs about 3,500 tokens in and 1,000 out.
+
+Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to `fault` to replay the organizers' faulty model outputs.
+
+## Not built yet
+
+- The stages after Attribute: Decide, Remediate and Verify.
+- Incidents and their history. A cause is computed when the page asks for it; it is not yet saved, and an operator cannot yet confirm or correct it.
 
 ## Setup
 
@@ -37,6 +79,8 @@ python -m chabagan.ingest        # loads the fixtures into data/platform.db
 cd ../frontend
 npm install
 ```
+
+For the AI step, copy `.env.example` to `.env` and put your OpenAI API key in it. Without a key the platform still runs, on the fixed rules.
 
 ## Run
 
@@ -54,7 +98,7 @@ cd frontend
 npm run dev
 ```
 
-Then open http://localhost:5173 and pick a scenario.
+Then open http://localhost:5173, pick a scenario, and switch between **Observe** and **Attribute** at the top.
 
 ## Change the numbers
 
@@ -70,7 +114,9 @@ cd backend
 python -m pytest
 ```
 
-The tests check our numbers against the organizers' expected answers for scenarios A–H.
+The tests check our numbers and causes against the organizers' expected answers for scenarios A–H.
+They also run the attribution on made-up data with different service names, to show nothing is hard-coded.
+A scripted stand-in plays the model, so the tests need no key: it gives wrong, invented and missing answers, and the checks must refuse each one.
 
 Judges may regenerate the data with another seed. To check that our numbers still match:
 
@@ -83,9 +129,11 @@ CHABAGAN_FIXTURES=../regen python -m pytest
 
 ```
 backend/chabagan/core/       the rules and calculations (no framework, database or HTTP code)
-backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, HTTP API
-backend/tests/               acceptance, config, architecture and API tests
+backend/chabagan/core/attribution/   failure modes, change history, the checks on a proposal and the cause decision
+backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
+backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page
 config/slo.yaml              all SLO numbers
+config/agent.yaml            which reasoner is used: the model, the rules, or the fault replay
 fixtures/                    the organizers' scenario data
 ```

@@ -18,8 +18,8 @@ def dataset_to_json(dataset: Dataset) -> dict:
         "scenario": dataset.scenario,
         "reading": dataset.reading,
         "title": dataset.title,
-        "window_start": _timestamp(dataset.window_start),
-        "window_end": _timestamp(dataset.window_end),
+        "window_start": timestamp(dataset.window_start),
+        "window_end": timestamp(dataset.window_end),
     }
 
 
@@ -56,7 +56,7 @@ def config_to_json(config: SloConfig) -> dict:
 def report_to_json(report: ObserveReport) -> dict:
     return {
         "dataset": dataset_to_json(report.dataset),
-        "evaluated_at": _timestamp(report.evaluated_at),
+        "evaluated_at": timestamp(report.evaluated_at),
         "missing_history": report.missing_history,
         "display_utc_offset": report.display_utc_offset,
         "services": [_service(observation) for observation in report.services],
@@ -176,8 +176,8 @@ def _window(burn: WindowBurn) -> dict:
     }
 
 
-def _timestamp(moment: datetime) -> str:
-    return moment.astimezone(timezone.utc).isoformat()
+def timestamp(moment: datetime | None) -> str | None:
+    return moment.astimezone(timezone.utc).isoformat() if moment else None
 
 
 def _duration(length: timedelta) -> str:

@@ -22,3 +22,5 @@ async function getJson(path) {
 export const fetchDatasets = () => getJson('/api/datasets')
 
 export const fetchObservation = (datasetId) => getJson(`/api/observe?dataset=${encodeURIComponent(datasetId)}`)
+
+export const fetchAttribution = (datasetId) => getJson(`/api/attribute?dataset=${encodeURIComponent(datasetId)}`)

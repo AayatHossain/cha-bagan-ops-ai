@@ -8,6 +8,7 @@ Replaying a scenario again replaces its stored copy.
 import sys
 
 from chabagan.adapters.fixtures import PART1, READINGS, available_scenarios, read_scenario
+from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_store import SqliteMetricsStore
 from chabagan.settings import Settings
 
@@ -15,6 +16,7 @@ from chabagan.settings import Settings
 def main(arguments: list[str]) -> None:
     settings = Settings.from_env()
     store = SqliteMetricsStore(settings.database_path)
+    evidence = SqliteEvidenceStore(settings.database_path)
 
     if arguments:
         targets = [_parse_target(argument) for argument in arguments]
@@ -28,10 +30,12 @@ def main(arguments: list[str]) -> None:
     for reading, scenario in targets:
         contents = read_scenario(settings.fixtures_dir, reading, scenario)
         store.replace_dataset(contents)
+        evidence.replace_evidence(contents)
         dataset = contents.dataset
         print(
             f"{dataset.id:<12} {len(contents.requests):>6} requests "
-            f"{len(contents.metric_series):>3} metric series  {dataset.title}"
+            f"{len(contents.metric_series):>3} metric series {len(contents.log_lines):>2} logs "
+            f"{len(contents.trace_spans):>2} spans {len(contents.config_revisions):>2} revisions  {dataset.title}"
         )
     print(f"Stored in {settings.database_path}")
 

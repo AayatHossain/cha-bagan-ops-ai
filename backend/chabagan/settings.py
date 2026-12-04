@@ -11,15 +11,30 @@ class Settings:
     database_path: Path
     slo_config_path: Path
     fixtures_dir: Path
+    agent_config_path: Path | None = None  # None: the rules reasoner, with no model
+    llm_api_key: str | None = None
 
     @classmethod
     def from_env(cls) -> "Settings":
+        _load_env_file(PROJECT_ROOT / ".env")
         return cls(
             database_path=_path("CHABAGAN_DATABASE", "data/platform.db"),
             slo_config_path=_path("CHABAGAN_SLO_CONFIG", "config/slo.yaml"),
             fixtures_dir=_path("CHABAGAN_FIXTURES", "fixtures"),
+            agent_config_path=_path("CHABAGAN_AGENT_CONFIG", "config/agent.yaml"),
+            llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or None,
         )
 
 
 def _path(variable: str, default: str) -> Path:
     return Path(os.environ.get(variable) or PROJECT_ROOT / default)
+
+
+def _load_env_file(path: Path) -> None:
+    """Read KEY=VALUE lines from the project's .env file. A variable already set in the shell wins."""
+    if not path.exists():
+        return
+    for line in path.read_text(encoding="utf-8").splitlines():
+        name, separator, value = line.partition("=")
+        if separator and not name.strip().startswith("#"):
+            os.environ.setdefault(name.strip(), value.split(" #")[0].strip().strip("'\""))

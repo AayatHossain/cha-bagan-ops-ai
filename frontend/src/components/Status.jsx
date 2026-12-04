@@ -1,6 +1,6 @@
 // A status is always an icon plus a label, never colour alone.
 
-const ICONS = { critical: '▲', good: '✓', neutral: '–' }
+const ICONS = { critical: '▲', good: '✓', neutral: '–', review: '?' }
 
 export default function Status({ kind, badge = false, children }) {
   return (

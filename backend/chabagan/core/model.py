@@ -1,4 +1,5 @@
 """Plain data records shared across the domain core."""
+import json
 from dataclasses import dataclass
 from datetime import datetime
 from typing import Mapping, Sequence
@@ -52,12 +53,13 @@ class MetricSeries:
         Matching is exact on purpose: 'fx-rates-service' must not match
         'fx-rates-cache', and a pod or canary deployment is not the service.
         """
-        return service in self.labels.values() or self._envoy_upstream() == service
+        return service in self.labels.values() or envoy_upstream(self.labels.get("cluster")) == service
 
-    def _envoy_upstream(self) -> str:
-        """The service an Envoy cluster label points at: 'outbound|8080||ledger-service.payments.svc...'."""
-        host = self.labels.get("cluster", "").rpartition("|")[2]
-        return host.partition(".")[0]
+
+def envoy_upstream(cluster: str | None) -> str | None:
+    """The service an Envoy cluster name points at: 'outbound|8080||ledger-service.payments.svc...'."""
+    host = (cluster or "").rpartition("|")[2]
+    return host.partition(".")[0] or None
 
 
 @dataclass(frozen=True)
@@ -70,6 +72,97 @@ class ServiceEntry:
 
 
 @dataclass(frozen=True)
+class LogLine:
+    """One log line. The message is kept exactly as the proxy or the service wrote it."""
+
+    id: str
+    timestamp: datetime
+    service: str
+    level: str
+    message: str
+    trace_id: str | None
+    # The corrected fixtures add these; older data leaves them empty.
+    response_flags: str | None = None
+    upstream_cluster: str | None = None
+    request_id: str | None = None
+    reporter: str | None = None
+
+    @property
+    def fields(self) -> Mapping[str, object]:
+        """The message as key-value pairs when it is a JSON object, else the text under 'msg'."""
+        try:
+            parsed = json.loads(self.message)
+        except ValueError:
+            parsed = None
+        return parsed if isinstance(parsed, dict) else {"msg": self.message}
+
+    @property
+    def text(self) -> str:
+        """The human-readable part of the message."""
+        return str(self.fields.get("msg", self.message))
+
+
+@dataclass(frozen=True)
+class TraceSpan:
+    """One span of a trace: one service handling, or calling out for, one request."""
+
+    id: str
+    trace_id: str
+    span_id: str
+    parent_span_id: str | None
+    service: str
+    span_kind: str  # SERVER: the service received the call. CLIENT: the service made the call.
+    status_code: str  # "OK" or "ERROR"
+    attributes: Mapping[str, object]
+
+    @property
+    def failed(self) -> bool:
+        return self.status_code == "ERROR"
+
+
+@dataclass(frozen=True)
+class ConfigRevision:
+    """One field of one control-plane object changed by one commit."""
+
+    id: str
+    repository: str
+    path: str
+    object_kind: str
+    object_name: str
+    field: str
+    previous_value: str
+    current_value: str
+    commit_sha: str
+    author: str
+    committed_at: datetime
+    message: str
+    is_emergency: bool
+    # Recorded separately from the commit time (statement Section 17, item 10).
+    merged_at: datetime | None = None
+    synced_at: datetime | None = None
+
+
+@dataclass(frozen=True)
+class RemediationAttempt:
+    """A change applied to the running cluster by a remediation, outside the Git history."""
+
+    at: datetime
+    action: str  # for example "roll_back"
+    target: str  # "Kind/name" of the object it changed
+    applied_value: str
+    note: str
+
+
+@dataclass(frozen=True)
+class CanaryRoute:
+    """A route that sends a share of traffic to a canary subset."""
+
+    route: str  # "Kind/name" of the routing object
+    subset: str
+    weight_percent: float
+
+
+@dataclass(frozen=True)
 class DatasetContents:
     """Everything one replay stores."""
 
@@ -77,3 +170,8 @@ class DatasetContents:
     requests: Sequence[RequestObservation]
     metric_series: Sequence[MetricSeries] = ()
     services: Sequence[ServiceEntry] = ()
+    log_lines: Sequence[LogLine] = ()
+    trace_spans: Sequence[TraceSpan] = ()
+    config_revisions: Sequence[ConfigRevision] = ()
+    remediation_attempts: Sequence[RemediationAttempt] = ()
+    canary_routes: Sequence[CanaryRoute] = ()

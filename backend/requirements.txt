@@ -1,7 +1,7 @@
 fastapi==0.115.6
 uvicorn==0.34.0
 PyYAML==6.0.3
+httpx==0.28.1
 
 # tests
 pytest==9.1.1
-httpx==0.28.1
