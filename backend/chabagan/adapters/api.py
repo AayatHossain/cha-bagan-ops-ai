@@ -29,6 +29,7 @@ from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
 from chabagan.core.errors import ConfigError
 from chabagan.core.incidents import errors as refusals
+from chabagan.core.incidents.cause_review import ATTRIBUTE, CauseReview
 from chabagan.core.incidents.service import IncidentService
 from chabagan.core.incidents.service import Settings as CommandSettings
 from chabagan.core.incidents.service import Telemetry
@@ -50,6 +51,30 @@ REFUSAL_ANSWERS = [
 class ReplayRequest(BaseModel):
     dataset: str
     actor: str
+
+
+class AttributionRequest(BaseModel):
+    """The operator's answer to a cause. The Section 12 worked body is accepted as is (decision defaults to attribute)."""
+
+    actor: str
+    decision: str = ATTRIBUTE
+    object_kind: str | None = None
+    object_name: str | None = None
+    field: str | None = None
+    previous_value: str | int | float | None = None
+    current_value: str | int | float | None = None
+    change_event: str | None = None
+    ruled_out: list[str] = []
+    evidence: list[str] = []
+    reason: str | None = None
+
+    def to_review(self) -> CauseReview:
+        values = self.model_dump()
+        for name in ("previous_value", "current_value"):
+            values[name] = None if values[name] is None else str(values[name])
+        values["ruled_out"] = tuple(self.ruled_out)
+        values["evidence"] = tuple(self.evidence)
+        return CauseReview(**values)
 
 
 class ApiError(Exception):
@@ -200,6 +225,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/incidents/{incident_id}")
     def get_incident(incident_id: str):
         return incident_to_json(incidents.incident(incident_id))
+
+    @app.post("/api/incidents/{incident_id}/attribution")
+    def review_cause(incident_id: str, body: AttributionRequest):
+        """Confirm or correct the cause, decline it and ask for review, or ask the platform to try again."""
+        return incident_to_json(incidents.review_cause(incident_id, body.to_review()))
 
     @app.get("/api/history/{entity_id}")
     def get_history(entity_id: str):

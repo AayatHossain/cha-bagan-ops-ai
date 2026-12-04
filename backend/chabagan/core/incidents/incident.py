@@ -38,6 +38,7 @@ class Incident:
     reasoning: dict | None = None
     cause: dict | None = None
     cause_state: str = NO_CAUSE
+    cause_review: dict | None = None  # the last human answer to the cause: who, when, why
     severity: str | None = None
     severity_reason: str | None = None
     blast_radius: dict | None = None
@@ -99,9 +100,26 @@ def _apply_cause(incident: Incident, event: HistoryEvent) -> None:
         incident.findings = list(data["findings"])
         incident.lead = data.get("lead")
         incident.reasoning = data.get("reasoning")
+        incident.cause_review = None  # a fresh analysis has had no human answer yet
+    else:
+        incident.cause_review = _review(event)
     if event.event_type == h.CAUSE_DECLINED:
         incident.cause = None
         incident.cause_state = DECLINED if data.get("decision") == DECLINED else NO_CAUSE
         return
     incident.cause = data.get("cause")
     incident.cause_state = data.get("decision", PROPOSED)
+
+
+def _review(event: HistoryEvent) -> dict:
+    """A human's confirm, correct or decline, as the incident page shows it."""
+    data = event.data
+    return {
+        "decision": data.get("decision"),
+        "actor": event.actor,
+        "role": event.role,
+        "at": event.at.isoformat(),
+        "reason": data.get("reason"),
+        "ruled_out": data.get("ruled_out", []),
+        "evidence": data.get("evidence", []),
+    }

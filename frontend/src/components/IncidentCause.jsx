@@ -1,9 +1,10 @@
 import { count } from '../format.js'
 import { CAUSE_STATES } from '../incidents.js'
+import CauseReview from './CauseReview.jsx'
 import Status from './Status.jsx'
 
 // The cause as recorded on the incident: the platform's proposal, or what a human confirmed or named.
-export default function IncidentCause({ incident }) {
+export default function IncidentCause({ incident, actor, onChanged }) {
   const lead = incident.lead !== null ? incident.findings[incident.lead] : null
   const others = incident.findings.filter((_, index) => index !== incident.lead)
   return (
@@ -16,6 +17,7 @@ export default function IncidentCause({ incident }) {
         {incident.reasoning && <p className="muted">{readBy(incident.reasoning)}</p>}
       </div>
       {incident.cause ? <CauseFacts cause={incident.cause} /> : <p className="card-foot">{lead?.review_reason ?? 'No finding explains the failures.'}</p>}
+      <CauseReview incident={incident} actor={actor} onChanged={onChanged} />
       {lead && <LeadFinding finding={lead} />}
       {others.length > 0 && (
         <div className="section">

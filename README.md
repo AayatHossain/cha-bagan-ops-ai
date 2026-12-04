@@ -44,6 +44,14 @@ This version covers the first two stages:
   so the page and the history always agree. Everything is kept in SQLite and survives a refresh or a restart.
 - Unknown incidents, datasets and accounts are reported as not found, never swapped for a known one.
 
+**Your answer to the cause**
+
+The platform's cause is only a proposal until a person answers it on the incident page (or with `POST /api/incidents/{id}/attribution`):
+
+- **Confirm** it, **correct** it (name another change, with the reason and at least one ruled-out alternative), or **decline** it and send the incident back to review.
+- In review, name the cause yourself, or **ask the platform to try again** (for example after the model was down).
+- A named cause must be in the change history with exactly those values. The platform's account can never confirm its own cause.
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -91,7 +99,7 @@ Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to
 
 ## Not built yet
 
-- Confirming or correcting a cause, severity, the fix plan, applying a fix and verifying recovery (the next steps of the plan).
+- Severity, the fix plan, applying a fix and verifying recovery (the next steps of the plan).
 
 ## Setup
 

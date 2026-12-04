@@ -72,3 +72,52 @@ def test_the_demo_accounts_are_listed(client):
     accounts = client.get("/api/accounts").json()["accounts"]
 
     assert {"sre-demo", "auto-agent"} <= {account["id"] for account in accounts}
+
+
+WORKED_ATTRIBUTION = {
+    "object_kind": "DestinationRule",
+    "object_name": "ledger-service",
+    "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+    "previous_value": "200",
+    "current_value": "20",
+    "change_event": "a41f9c2",
+    "actor": "sre-demo",
+    "ruled_out": [
+        "ledger-service pod failure: all 8 replicas Ready, no restarts in window",
+        "client-side timeout: p99 latency 380ms, no deadline breach in traces",
+    ],
+}
+
+
+def test_the_worked_attribution_request_is_accepted(client):
+    (decision,) = _replay(client, "A").json()
+
+    response = client.post(f"/api/incidents/{decision['incident_id']}/attribution", json=WORKED_ATTRIBUTION)
+
+    assert response.status_code == 200
+    assert response.json()["cause_state"] == "confirmed"
+    assert response.json()["history"][-1]["event_type"] == "cause_attributed"
+
+
+def test_numbers_in_the_attribution_body_are_read_as_values(client):
+    (decision,) = _replay(client, "A").json()
+    body = {**WORKED_ATTRIBUTION, "previous_value": 200, "current_value": 20}
+
+    assert client.post(f"/api/incidents/{decision['incident_id']}/attribution", json=body).status_code == 200
+
+
+@pytest.mark.parametrize(
+    "body, status, code",
+    [
+        ({"actor": "sre-demo", "decision": "decline"}, 422, "INPUT_INVALID"),  # no reason
+        ({"actor": "sre-demo", "decision": "retry"}, 409, "WRONG_STATUS"),  # retry is only for review
+        ({**WORKED_ATTRIBUTION, "change_event": "zzz9999"}, 404, "NOT_FOUND"),
+        ({**WORKED_ATTRIBUTION, "actor": "auto-agent"}, 403, "NOT_PERMITTED"),
+    ],
+)
+def test_an_attribution_the_platform_cannot_accept_is_refused_in_the_statement_shape(client, body, status, code):
+    (decision,) = _replay(client, "A").json()
+
+    response = client.post(f"/api/incidents/{decision['incident_id']}/attribution", json=body)
+
+    assert (response.status_code, response.json()["error"]) == (status, code)

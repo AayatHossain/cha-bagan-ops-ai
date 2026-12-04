@@ -47,6 +47,7 @@ def incident_to_json(incident: Incident) -> dict:
         "lead": incident.lead,
         "reasoning": incident.reasoning,
         "cause": incident.cause,
+        "cause_review": incident.cause_review,
         "history": [event_to_json(event) for event in incident.events],
     }
 

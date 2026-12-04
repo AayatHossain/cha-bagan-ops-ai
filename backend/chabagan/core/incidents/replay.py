@@ -58,7 +58,7 @@ def open_incident(
     draft.add(h.INCIDENT_DETECTED, platform, note, move_to=Status.DETECTED, data=data)
     draft.add(h.INDICATOR_COMPUTED, platform, _indicator_note(observation), data=indicator_record(observation))
     draft.add(h.STATUS_CHANGED, platform, "The platform started correlating the evidence.", move_to=Status.ATTRIBUTING)
-    _attribute(draft, attribution, detection, platform)
+    record_attribution(draft, attribution, detection, platform)
 
 
 def record_replay_again(draft: Draft, incident: Incident, observation: ServiceObservation, platform: Account) -> None:
@@ -67,7 +67,8 @@ def record_replay_again(draft: Draft, incident: Incident, observation: ServiceOb
     draft.add(h.INDICATOR_COMPUTED, platform, note, data=indicator_record(observation))
 
 
-def _attribute(draft: Draft, attribution: ServiceAttribution, detection: Detection, platform: Account) -> None:
+def record_attribution(draft: Draft, attribution: ServiceAttribution, detection: Detection, platform: Account) -> None:
+    """The platform's cause as a proposal (ATTRIBUTED), or its refusal to name one (NEEDS_REVIEW)."""
     findings = list(attribution.findings)
     lead = findings.index(detection.lead) if detection.lead in findings else None
     data = {
