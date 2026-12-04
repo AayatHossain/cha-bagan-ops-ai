@@ -261,3 +261,34 @@ def _ruled_out(ruled_out: RuledOut, records: _RecordLookup) -> dict:
         "reason": ruled_out.reason,
         "evidence": [_evidence(item, records) for item in ruled_out.evidence],
     }
+
+
+def counter_to_json(series) -> dict:
+    """A summary of one 72-hour series: its points stay in the store; the page shows the shape, gaps and last value."""
+    present = [value for value in series.values if value is not None]
+    return {
+        "id": series.id,
+        "name": series.name,
+        "labels": dict(series.labels),
+        "kind": series.kind,
+        "start": timestamp(series.start),
+        "step_seconds": series.step_seconds,
+        "points": len(series.values),
+        "gaps": len(series.values) - len(present),
+        "last": present[-1] if present else None,
+    }
+
+
+def change_to_json(change) -> dict:
+    return {
+        "id": change.id,
+        "source": change.source,
+        "at": timestamp(change.at),
+        "actor": change.actor,
+        "target": change.target,
+        "field": change.field,
+        "previous": change.previous,
+        "current": change.current,
+        "message": change.message,
+        "details": dict(change.details),
+    }

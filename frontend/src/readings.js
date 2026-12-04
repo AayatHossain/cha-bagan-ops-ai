@@ -3,7 +3,15 @@
 // The Section 17 corrected fixtures are the ones Part II builds on, so the platform uses them.
 export const PLATFORM_READING = 'corrected'
 
-export const READING_LABELS = { corrected: 'Corrected (Section 17)', part1: 'Part I (as written)' }
+export const READING_LABELS = {
+  corrected: 'Corrected (Section 17)',
+  advanced: 'Part II scenarios (I to Q)',
+  variant: 'Part II variants',
+  part1: 'Part I (as written)',
+}
+
+// Readings always listed in the picker, beside the one the platform uses for Part I.
+export const ALWAYS_LISTED = ['advanced', 'variant']
 
 export const MISSING_HISTORY_NOTES = {
   rate_held: 'the observed error rate is assumed to have held for the whole window',

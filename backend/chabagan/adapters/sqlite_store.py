@@ -10,7 +10,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Iterable
 
-from chabagan.core.model import Dataset, DatasetContents, MetricSeries, RequestObservation, ServiceEntry
+from chabagan.core.model import CounterSeries, Dataset, DatasetContents, MetricSeries, RequestObservation, ServiceEntry
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS datasets (
@@ -46,6 +46,21 @@ CREATE TABLE IF NOT EXISTS metric_series (
     value        REAL NOT NULL,
     PRIMARY KEY (dataset_id, id)
 );
+CREATE TABLE IF NOT EXISTS counter_series (
+    dataset_id   TEXT NOT NULL,
+    id           TEXT NOT NULL,
+    name         TEXT NOT NULL,
+    labels       TEXT NOT NULL,  -- a JSON object
+    kind         TEXT NOT NULL,  -- counter or gauge
+    start        TEXT NOT NULL,
+    step_seconds INTEGER NOT NULL,
+    vals         TEXT NOT NULL,  -- a JSON list; null marks a scrape gap
+    PRIMARY KEY (dataset_id, id)
+);
+CREATE TABLE IF NOT EXISTS dataset_context (
+    dataset_id TEXT PRIMARY KEY,
+    context    TEXT NOT NULL      -- a JSON object: mesh mode, protocol, stats matcher, sync windows, waypoints
+);
 CREATE TABLE IF NOT EXISTS services (
     dataset_id TEXT NOT NULL REFERENCES datasets(id),
     id         TEXT NOT NULL,
@@ -67,7 +82,7 @@ class SqliteMetricsStore:
         """Store a dataset, replacing any earlier copy, so a replay never duplicates rows."""
         dataset_id = contents.dataset.id
         with closing(self._connect()) as connection, connection:
-            for table in ("request_observations", "metric_series", "services"):
+            for table in ("request_observations", "metric_series", "services", "counter_series", "dataset_context"):
                 connection.execute(f"DELETE FROM {table} WHERE dataset_id = ?", (dataset_id,))
             connection.execute("DELETE FROM datasets WHERE id = ?", (dataset_id,))
 
@@ -75,6 +90,15 @@ class SqliteMetricsStore:
             _insert_requests(connection, dataset_id, contents.requests)
             _insert_metric_series(connection, dataset_id, contents.metric_series)
             _insert_services(connection, dataset_id, contents.services)
+            connection.executemany(
+                "INSERT INTO counter_series VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (dataset_id, series.id, series.name, json.dumps(dict(series.labels)), series.kind, _to_text(series.start),
+                     series.step_seconds, json.dumps(list(series.values)))
+                    for series in contents.counter_series
+                ],
+            )
+            connection.execute("INSERT INTO dataset_context VALUES (?, ?)", (dataset_id, json.dumps(dict(contents.context))))
 
     def list_datasets(self) -> list[Dataset]:
         with closing(self._connect()) as connection:
@@ -129,6 +153,20 @@ class SqliteMetricsStore:
         with closing(self._connect()) as connection:
             rows = connection.execute("SELECT * FROM services WHERE dataset_id = ? ORDER BY rowid", (dataset_id,)).fetchall()
         return [ServiceEntry(id=row["id"], owner=row["owner"], edge_path=bool(row["edge_path"])) for row in rows]
+
+    def counter_series(self, dataset_id: str) -> list[CounterSeries]:
+        with closing(self._connect()) as connection:
+            rows = connection.execute("SELECT * FROM counter_series WHERE dataset_id = ? ORDER BY rowid", (dataset_id,)).fetchall()
+        return [
+            CounterSeries(id=row["id"], name=row["name"], labels=json.loads(row["labels"]), kind=row["kind"],
+                          start=_to_time(row["start"]), step_seconds=row["step_seconds"], values=tuple(json.loads(row["vals"])))
+            for row in rows
+        ]
+
+    def dataset_context(self, dataset_id: str) -> dict:
+        with closing(self._connect()) as connection:
+            row = connection.execute("SELECT context FROM dataset_context WHERE dataset_id = ?", (dataset_id,)).fetchone()
+        return json.loads(row["context"]) if row else {}
 
     def _connect(self) -> sqlite3.Connection:
         connection = sqlite3.connect(self._path)
@@ -198,6 +236,10 @@ def _insert_services(connection: sqlite3.Connection, dataset_id: str, services: 
 
 def _to_text(moment: datetime) -> str:
     return moment.astimezone(timezone.utc).isoformat()
+
+
+def _to_time(text: str) -> datetime:
+    return datetime.fromisoformat(text)
 
 
 def _dataset(row: sqlite3.Row) -> Dataset:

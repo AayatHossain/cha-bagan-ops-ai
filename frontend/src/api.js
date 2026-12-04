@@ -57,3 +57,7 @@ export const setKillSwitch = (actor, on, reason) => sendJson('POST', '/api/agent
 
 export const editPlan = (incidentId, planId, body) =>
   sendJson('POST', `/api/incidents/${encodeURIComponent(incidentId)}/plans/${encodeURIComponent(planId)}/edit`, body)
+
+export const fetchObservations = (datasetId) => getJson(`/api/observations?dataset=${encodeURIComponent(datasetId)}`)
+
+export const fetchChanges = (datasetId) => getJson(`/api/changes?dataset=${encodeURIComponent(datasetId)}`)

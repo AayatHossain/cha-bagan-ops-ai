@@ -50,6 +50,15 @@ class FakeTelemetry:
     def controllers(self, dataset_id: str):
         return list(self._contents.controllers)
 
+    def change_records(self, dataset_id: str):
+        return list(self._contents.change_records)
+
+    def counter_series(self, dataset_id: str):
+        return list(self._contents.counter_series)
+
+    def dataset_context(self, dataset_id: str):
+        return dict(self._contents.context)
+
 
 class ScriptedReasoner:
     """A stand-in for the model: it answers with the proposals it was given, or fails on purpose."""

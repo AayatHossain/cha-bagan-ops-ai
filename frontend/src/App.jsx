@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetchSlo } from './api.js'
 import AttributeView from './components/AttributeView.jsx'
 import IncidentsView from './components/IncidentsView.jsx'
+import CounterData from './components/CounterData.jsx'
 import OtherServices from './components/OtherServices.jsx'
 import ServiceView from './components/ServiceView.jsx'
 import TopBar from './components/TopBar.jsx'
 import { localTime } from './format.js'
-import { PLATFORM_READING, READING_LABELS } from './readings.js'
+import { ALWAYS_LISTED, PLATFORM_READING, READING_LABELS } from './readings.js'
 
 const REFRESH_MS = 5000
 
@@ -128,6 +129,10 @@ export default function App() {
 }
 
 function ObservePage({ report }) {
+  // Part II data has counters and no request rows: show what it holds instead of an empty request view.
+  if (ALWAYS_LISTED.includes(report.dataset.reading)) {
+    return <CounterData dataset={report.dataset} utcOffset={report.display_utc_offset} />
+  }
   return (
     <>
       {report.services.map((service) => (

@@ -1,6 +1,6 @@
 """Plain data records shared across the domain core."""
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Mapping, Sequence
 
@@ -171,6 +171,37 @@ class SyncController:
     path: str  # the repository path it applies, for example "infra/mesh"
     self_heal: bool  # True: it reverts any out-of-band change to what Git holds
     revert_within_seconds: int | None
+    kind: str = "argocd"  # "argocd", or a Flux "Kustomization"
+    interval_seconds: int | None = None  # how often it reconciles (Flux), when it does so on a timer
+
+
+@dataclass(frozen=True)
+class CounterSeries:
+    """One time series: a cumulative counter or a gauge, one point per step. None marks a scrape gap."""
+
+    id: str
+    name: str
+    labels: Mapping[str, str]
+    kind: str  # "counter" or "gauge"
+    start: datetime  # the time of the first point
+    step_seconds: int
+    values: tuple[float | None, ...]
+
+
+@dataclass(frozen=True)
+class ChangeRecord:
+    """One change from any source: git, gitops (Argo CD, Flux), the Kubernetes audit log or a feature flag."""
+
+    id: str
+    source: str  # "git", "gitops", "k8s_audit" or "feature_flag"
+    at: datetime
+    actor: str | None  # who made it: the author, the user, the controller or the flag's actor
+    target: str | None  # what it changed, for example "DestinationRule/ledger-service" or "flag/ledger.strict-idempotency"
+    field: str | None
+    previous: str | None
+    current: str | None
+    message: str
+    details: Mapping[str, object]  # everything else the source recorded: merged_by, signed, verb, result, change_record, ...
 
 
 @dataclass(frozen=True)
@@ -187,3 +218,6 @@ class DatasetContents:
     remediation_attempts: Sequence[RemediationAttempt] = ()
     canary_routes: Sequence[CanaryRoute] = ()
     controllers: Sequence[SyncController] = ()
+    counter_series: Sequence[CounterSeries] = ()
+    change_records: Sequence[ChangeRecord] = ()
+    context: Mapping[str, object] = field(default_factory=dict)  # mesh mode, protocol, stats matcher, sync windows, waypoints

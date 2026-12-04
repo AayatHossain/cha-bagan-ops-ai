@@ -975,3 +975,11 @@ select.select-narrow {
   font: 12px/1.45 Consolas, monospace;
   white-space: pre-wrap;
 }
+
+.changes-table td {
+  overflow-wrap: anywhere;
+}
+
+.changes-table code {
+  overflow-wrap: anywhere;
+}

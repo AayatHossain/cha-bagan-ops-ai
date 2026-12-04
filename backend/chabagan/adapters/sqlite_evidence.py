@@ -9,7 +9,7 @@ from contextlib import closing
 from datetime import datetime, timezone
 from pathlib import Path
 
-from chabagan.core.model import CanaryRoute, ConfigRevision, DatasetContents, LogLine, RemediationAttempt, SyncController, TraceSpan
+from chabagan.core.model import CanaryRoute, ChangeRecord, ConfigRevision, DatasetContents, LogLine, RemediationAttempt, SyncController, TraceSpan
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS log_lines (
@@ -79,9 +79,24 @@ CREATE TABLE IF NOT EXISTS sync_controllers (
     self_heal             INTEGER NOT NULL,
     revert_within_seconds INTEGER
 );
+CREATE TABLE IF NOT EXISTS change_records (
+    dataset_id TEXT NOT NULL,
+    id         TEXT NOT NULL,
+    source     TEXT NOT NULL,   -- git, gitops, k8s_audit or feature_flag
+    at         TEXT NOT NULL,
+    actor      TEXT,
+    target     TEXT,
+    field      TEXT,
+    previous   TEXT,
+    current    TEXT,
+    message    TEXT NOT NULL,
+    details    TEXT NOT NULL    -- a JSON object
+);
 """
+# Columns added after the first release; a database made earlier gets them on start.
+_ADDED_COLUMNS = [("sync_controllers", "kind", "TEXT NOT NULL DEFAULT 'argocd'"), ("sync_controllers", "interval_seconds", "INTEGER")]
 
-_TABLES = ("log_lines", "trace_spans", "config_revisions", "remediation_attempts", "canary_routes", "sync_controllers")
+_TABLES = ("log_lines", "trace_spans", "config_revisions", "remediation_attempts", "canary_routes", "sync_controllers", "change_records")
 
 
 class SqliteEvidenceStore:
@@ -90,6 +105,7 @@ class SqliteEvidenceStore:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with closing(self._connect()) as connection, connection:
             connection.executescript(_SCHEMA)
+            _add_missing_columns(connection)
 
     def replace_evidence(self, contents: DatasetContents) -> None:
         """Store a dataset's evidence, replacing any earlier copy."""
@@ -121,10 +137,20 @@ class SqliteEvidenceStore:
                 [(dataset_id, route.route, route.subset, route.weight_percent) for route in contents.canary_routes],
             )
             connection.executemany(
-                "INSERT INTO sync_controllers VALUES (?, ?, ?, ?, ?, ?)",
+                "INSERT INTO sync_controllers (dataset_id, name, app, path, self_heal, revert_within_seconds, kind, interval_seconds) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
                 [
-                    (dataset_id, item.name, item.app, item.path, int(item.self_heal), item.revert_within_seconds)
+                    (dataset_id, item.name, item.app, item.path, int(item.self_heal), item.revert_within_seconds,
+                     item.kind, item.interval_seconds)
                     for item in contents.controllers
+                ],
+            )
+            connection.executemany(
+                "INSERT INTO change_records VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                [
+                    (dataset_id, item.id, item.source, _to_text(item.at), item.actor, item.target, item.field, item.previous,
+                     item.current, item.message, json.dumps(dict(item.details), default=str))
+                    for item in contents.change_records
                 ],
             )
 
@@ -208,8 +234,21 @@ class SqliteEvidenceStore:
                 path=row["path"],
                 self_heal=bool(row["self_heal"]),
                 revert_within_seconds=row["revert_within_seconds"],
+                kind=row["kind"],
+                interval_seconds=row["interval_seconds"],
             )
             for row in self._rows("sync_controllers", dataset_id, order_by="rowid")
+        ]
+
+    def change_records(self, dataset_id: str) -> list[ChangeRecord]:
+        """Changes from all four sources: git, gitops, the Kubernetes audit log and feature flags."""
+        return [
+            ChangeRecord(
+                id=row["id"], source=row["source"], at=_to_time(row["at"]), actor=row["actor"], target=row["target"],
+                field=row["field"], previous=row["previous"], current=row["current"], message=row["message"],
+                details=json.loads(row["details"]),
+            )
+            for row in self._rows("change_records", dataset_id, order_by="at, rowid")
         ]
 
     def _rows(self, table: str, dataset_id: str, order_by: str) -> list[sqlite3.Row]:
@@ -222,6 +261,13 @@ class SqliteEvidenceStore:
         connection = sqlite3.connect(self._path)
         connection.row_factory = sqlite3.Row
         return connection
+
+
+def _add_missing_columns(connection: sqlite3.Connection) -> None:
+    for table, column, definition in _ADDED_COLUMNS:
+        present = {row[1] for row in connection.execute(f"PRAGMA table_info({table})")}
+        if column not in present:
+            connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
 
 
 def _log_row(dataset_id: str, line: LogLine) -> tuple:

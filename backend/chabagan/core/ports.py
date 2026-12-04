@@ -11,7 +11,9 @@ from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.remediation.outbox import OutboxEntry
 from chabagan.core.model import (
     CanaryRoute,
+    ChangeRecord,
     ConfigRevision,
+    CounterSeries,
     Dataset,
     LogLine,
     MetricSeries,
@@ -44,6 +46,14 @@ class MetricsQuery(Protocol):
 
     def service_directory(self, dataset_id: str) -> list[ServiceEntry]: ...
 
+    def counter_series(self, dataset_id: str) -> list[CounterSeries]:
+        """Time series at one-minute resolution (Part II data); empty for Part I datasets."""
+        ...
+
+    def dataset_context(self, dataset_id: str) -> dict:
+        """What the data says about its environment: mesh mode, protocol, stats matcher, sync windows, waypoints."""
+        ...
+
 
 class LogQuery(Protocol):
     """Read access to stored log lines."""
@@ -68,6 +78,10 @@ class ChangeEvent(Protocol):
 
     def controllers(self, dataset_id: str) -> list[SyncController]:
         """The GitOps controllers that apply the change history to the cluster."""
+        ...
+
+    def change_records(self, dataset_id: str) -> list[ChangeRecord]:
+        """Changes from all four sources: git, gitops, the Kubernetes audit log and feature flags."""
         ...
 
 

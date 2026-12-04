@@ -11,7 +11,13 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from chabagan.adapters.api_json import config_to_json, dataset_to_json, report_to_json
-from chabagan.adapters.attribution_json import attribution_to_json, observations_to_json, revision_to_json
+from chabagan.adapters.attribution_json import (
+    attribution_to_json,
+    change_to_json,
+    counter_to_json,
+    observations_to_json,
+    revision_to_json,
+)
 from chabagan.adapters.incident_json import (
     decision_to_json,
     event_to_json,
@@ -237,9 +243,17 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def list_observations(dataset: str):
         """The stored metric series, log lines and trace spans of a dataset."""
         found = stored_dataset(dataset)
-        return observations_to_json(
-            store.metric_series(found.id), evidence.log_lines(found.id), evidence.trace_spans(found.id)
-        )
+        return {
+            **observations_to_json(store.metric_series(found.id), evidence.log_lines(found.id), evidence.trace_spans(found.id)),
+            "counters": [counter_to_json(series) for series in store.counter_series(found.id)],
+            "context": store.dataset_context(found.id),
+        }
+
+    @app.get("/api/changes")
+    def list_changes(dataset: str):
+        """Every change from the four sources (git, gitops, the Kubernetes audit log, feature flags), oldest first."""
+        found = stored_dataset(dataset)
+        return [change_to_json(change) for change in evidence.change_records(found.id)]
 
     @app.get("/api/revisions")
     def list_revisions(dataset: str):

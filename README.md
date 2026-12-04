@@ -130,6 +130,16 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
   next step); close the incident. When unsure, the agent asks one specific question. An approval nobody answers within
   10 minutes escalates; it never approves itself.
 
+**Part II data (scenarios I to Q and the variants)**
+
+- `python -m chabagan.ingest` also loads `fixtures/advanced/`: nine scenarios and ten variants, each 72 hours of one-minute
+  counters (with their scrape gaps and counter resets kept as they are), OTLP traces and logs, and changes from four sources:
+  git, gitops (Argo CD, Flux), the Kubernetes audit log and feature flags. There are no request rows.
+- Everything is translated at the edge: both status-code attribute names, the mislabelled `Service_Name`, and the git events'
+  `previous`/`current`. Git changes become revisions, so the attribution reads them like Part I's.
+- Pick them in the dataset list under **Part II scenarios** and **Part II variants**. The Observe page shows what each one holds:
+  the environment (mesh mode, protocol, controllers, sync windows, waypoints), the changes from every source, and the counters.
+
 **Guardrails (Part II, R16)**
 
 "A prompt is not a guardrail": every check below is code outside the model, and a refused step names its layer.
@@ -213,8 +223,8 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
   and the fix through Git is not built yet.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **Not built yet:** the rest of Part II (72-hour data and scenarios I to Q, live telemetry, Git remediation, the load balancer).
-  Scenario Q's own file cannot be loaded yet; the injection guardrail is tested on a copy of scenario A with injected text.
+- **Not built yet:** the rest of Part II (the 72-hour SLO and the analysis of scenarios I to Q, live telemetry, Git remediation,
+  the load balancer). The injection guardrail is tested on a copy of scenario A with injected text until scenario Q is analysed.
 
 ## Setup
 
@@ -298,7 +308,7 @@ backend/chabagan/core/remediation/   running an action once (command, outbox), m
 backend/chabagan/core/agent/         the agent: tools, autonomy, guardrails, the rules policy and the run loop
 backend/chabagan/worker.py           the worker that applies queued actions
 backend/chabagan/prove_part1.py      runs A to H end to end and writes the evidence
-backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
+backend/chabagan/adapters/   fixture readers (Part I and Part II), SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page
 config/slo.yaml              all SLO numbers
