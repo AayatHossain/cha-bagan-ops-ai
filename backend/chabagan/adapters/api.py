@@ -7,10 +7,10 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 from starlette.exceptions import HTTPException
 
-from chabagan.adapters.api_json import config_to_json, dataset_to_json, report_to_json
+from chabagan.adapters.api_json import config_to_json, counter_report_to_json, dataset_to_json, report_to_json
 from chabagan.adapters.attribution_json import (
     attribution_to_json,
     change_to_json,
@@ -27,6 +27,8 @@ from chabagan.adapters.incident_json import (
 )
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
+from chabagan.core.counter_slo.export import openslo, prometheus_rules
+from chabagan.core.counter_slo.observe import observe_counters
 from chabagan.core.errors import ConfigError
 from chabagan.core.incidents import errors as refusals
 from chabagan.core.incidents.cause_review import ATTRIBUTE, DECLINE, CauseReview
@@ -230,6 +232,26 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # result from the same stored requests.
         config = load_slo_config(settings.slo_config_path)
         return report_to_json(observe(stored_dataset(dataset), config, store))
+
+    @app.get("/api/counter-slo")
+    def counter_slo(dataset: str):
+        """Part II: every counter SLO judged minute by minute over the dataset's 72 hours, with each alert's timeline."""
+        report = observe_counters(stored_dataset(dataset), load_slo_config(settings.slo_config_path), store)
+        if report is None:
+            raise ApiError(404, "NO_COUNTERS", f"{dataset} holds no counters, or no counter SLO is configured.",
+                           "Counter SLOs are set under counter_slos in config/slo.yaml; Part II datasets hold the counters.")
+        return counter_report_to_json(report)
+
+    @app.get("/api/slo/export")
+    def export_slo(format: str = "openslo"):
+        """The counter SLOs as OpenSLO documents or as Prometheus alerting rules."""
+        config = load_slo_config(settings.slo_config_path)
+        if config.counter_slos is None:
+            raise ApiError(404, "NO_COUNTER_SLOS", "No counter SLO is configured.", "Add counter_slos to config/slo.yaml.")
+        if format not in ("openslo", "prometheus"):
+            raise ApiError(422, "INPUT_INVALID", "format must be openslo or prometheus.", "Use ?format=openslo or ?format=prometheus.")
+        text = openslo(config.counter_slos) if format == "openslo" else prometheus_rules(config.counter_slos, config.burn_rate_ladder)
+        return PlainTextResponse(text, media_type="application/yaml")
 
     @app.get("/api/attribute")
     def attribute_dataset(dataset: str):

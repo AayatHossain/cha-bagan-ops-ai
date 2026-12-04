@@ -61,3 +61,5 @@ export const editPlan = (incidentId, planId, body) =>
 export const fetchObservations = (datasetId) => getJson(`/api/observations?dataset=${encodeURIComponent(datasetId)}`)
 
 export const fetchChanges = (datasetId) => getJson(`/api/changes?dataset=${encodeURIComponent(datasetId)}`)
+
+export const fetchCounterSlo = (datasetId) => getJson(`/api/counter-slo?dataset=${encodeURIComponent(datasetId)}`)

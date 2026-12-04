@@ -224,3 +224,34 @@ def _duration(length: timedelta) -> str:
     if minutes % 60 == 0:
         return f"{minutes // 60}h"
     return f"{minutes}m"
+
+
+def counter_report_to_json(report) -> dict:
+    return {
+        "dataset": dataset_to_json(report.dataset),
+        "evaluated_at": timestamp(report.evaluated_at),
+        "results": [
+            {
+                "sli_id": result.sli_id,
+                "label": result.label,
+                "kind": result.kind,
+                "objective": result.objective,
+                "budgeting": result.budgeting,
+                "total": result.total,
+                "bad": result.bad,
+                "error_rate": result.error_rate,
+                "budget_consumed": result.budget_consumed,
+                "status": result.status,
+                "burn_now": result.burn_now,
+                "onset": timestamp(result.onset),
+                "guarded_minutes": result.guarded_minutes,
+                "resets": result.resets,
+                "series_ids": list(result.series_ids),
+                "alerts": [
+                    {"name": alert.name, "action": alert.action, "start": timestamp(alert.start), "end": timestamp(alert.end)}
+                    for alert in result.alerts
+                ],
+            }
+            for result in report.results
+        ],
+    }

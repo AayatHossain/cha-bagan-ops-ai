@@ -140,6 +140,21 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
 - Pick them in the dataset list under **Part II scenarios** and **Part II variants**. The Observe page shows what each one holds:
   the environment (mesh mode, protocol, controllers, sync windows, waypoints), the changes from every source, and the counters.
 
+**SLOs over 72 hours (Part II, R8)**
+
+- Counter SLOs are set under `counter_slos` in `config/slo.yaml`: payments availability, a quiet route, one SLO per merchant,
+  and charge latency (requests answered within 300 ms, read from the histogram buckets).
+- Each is judged **minute by minute** over the 72 hours with the same burn-rate ladder, plus an early warning when the
+  30-minute and 5-minute windows both burn at the page rate. The page shows when each alert fired and when it cleared.
+- A counter that restarts is never read as a negative increase. A scrape gap raises a **no-data alert**, not "no errors".
+- **Low-traffic guard:** a tier fires only when its long and short windows both hold enough requests, so one failure on a quiet
+  route never pages.
+- Budgeting by **occurrences** (bad requests) or **timeslices** (bad minutes), chosen in the config.
+- Export: `GET /api/slo/export?format=openslo` or `?format=prometheus` (multi-window burn alerts and a no-data rule).
+- On the shipped data: the no-data alert fires during the gap at 19:25 and clears at 19:27. Merchant M-1007 pages while the total
+  stays healthy. In `latency-queueing` latency starts burning at 01:26, before the first 503 at 01:35. In N latency warns and
+  availability stays ok.
+
 **Guardrails (Part II, R16)**
 
 "A prompt is not a guardrail": every check below is code outside the model, and a refused step names its layer.
@@ -223,8 +238,7 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
   and the fix through Git is not built yet.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **Not built yet:** the rest of Part II (the 72-hour SLO and the analysis of scenarios I to Q, live telemetry, Git remediation,
-  the load balancer). The injection guardrail is tested on a copy of scenario A with injected text until scenario Q is analysed.
+- **Not built yet:** the rest of Part II (the analysis of scenarios I to Q, live telemetry, Git remediation, the load balancer). The injection guardrail is tested on a copy of scenario A with injected text until scenario Q is analysed.
 
 ## Setup
 
@@ -306,6 +320,7 @@ backend/chabagan/core/impact/        dependency graph, blast radius, retry ampli
 backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
 backend/chabagan/core/remediation/   running an action once (command, outbox), measuring the recovery, closing
 backend/chabagan/core/agent/         the agent: tools, autonomy, guardrails, the rules policy and the run loop
+backend/chabagan/core/counter_slo/   SLOs over one-minute counters: increases, the minute-by-minute ladder, export
 backend/chabagan/worker.py           the worker that applies queued actions
 backend/chabagan/prove_part1.py      runs A to H end to end and writes the evidence
 backend/chabagan/adapters/   fixture readers (Part I and Part II), SQLite, YAML config, the model client, HTTP API

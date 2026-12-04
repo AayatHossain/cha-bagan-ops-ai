@@ -3,6 +3,7 @@ import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetch
 import AttributeView from './components/AttributeView.jsx'
 import IncidentsView from './components/IncidentsView.jsx'
 import CounterData from './components/CounterData.jsx'
+import CounterSlos from './components/CounterSlos.jsx'
 import OtherServices from './components/OtherServices.jsx'
 import ServiceView from './components/ServiceView.jsx'
 import TopBar from './components/TopBar.jsx'
@@ -131,7 +132,12 @@ export default function App() {
 function ObservePage({ report }) {
   // Part II data has counters and no request rows: show what it holds instead of an empty request view.
   if (ALWAYS_LISTED.includes(report.dataset.reading)) {
-    return <CounterData dataset={report.dataset} utcOffset={report.display_utc_offset} />
+    return (
+      <>
+        <CounterSlos dataset={report.dataset} utcOffset={report.display_utc_offset} />
+        <CounterData dataset={report.dataset} utcOffset={report.display_utc_offset} />
+      </>
+    )
   }
   return (
     <>

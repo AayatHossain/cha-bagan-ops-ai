@@ -78,6 +78,7 @@ class SloConfig:
     missing_history: str
     display_utc_offset: str  # timestamps are stored in UTC and shown in this offset
     metric_path: MetricPathConfig | None = None  # None: only the request rows are read
+    counter_slos: "CounterSlos | None" = None  # Part II: SLOs read from one-minute counters
 
     def __post_init__(self):
         if not self.services:
