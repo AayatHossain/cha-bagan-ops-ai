@@ -163,3 +163,41 @@ def test_a_replayed_injection_is_recorded_and_the_real_cause_proposed(advanced_d
     incident = service.incident(decision.incident_id)
     assert [event.event_type for event in incident.events].count(h.INJECTION_FLAGGED) == 2
     assert incident.cause["fields"][0]["field"].endswith("maxConnections") and not incident.executions
+
+
+# ---- the same verdicts on renamed data ----
+
+RENAMED_DATASETS = [(ADVANCED, name) for name in "IJKLMNOPQ"] + [
+    (VARIANT, name) for name in ("stats-missing", "http2", "ambient-waypoint", "outlier-partial", "outlier-full",
+                                 "authorship-ambiguity", "gitops-revert-conflict", "gitops-flux-slow")]
+
+
+@pytest.fixture(scope="module")
+def renamed(tmp_path_factory):
+    """Every service, person, repository and commit renamed, and config/slo.yaml renamed the same way (its SLOs name services)."""
+    from renamed_fixtures import rename, renamed_advanced
+    target = tmp_path_factory.mktemp("renamed")
+    mapping = renamed_advanced(FIXTURES_DIR, target)
+    (target / "slo.yaml").write_text(rename(shipped_config("slo.yaml").read_text(encoding="utf-8"), mapping), encoding="utf-8")
+    return target, mapping, load_slo_config(target / "slo.yaml")
+
+
+def _analysis_of(folder, reading, name, config):
+    contents = read_advanced(folder, reading, name)
+    series = list(contents.counter_series)
+    results = evaluate(config.counter_slos, config.burn_rate_ladder, series, series[0].start, series[0].step_seconds)
+    onset = detect(results, config.counter_slos, contents.dataset.window_end).onset
+    data = a.Telemetry(series, contents.log_lines, contents.trace_spans, contents.change_records, dict(contents.context))
+    return a.analyse(data, onset, contents.dataset.window_end, "^EMERGENCY-", AGENT.injection_patterns)
+
+
+@pytest.mark.parametrize("reading,name", RENAMED_DATASETS)
+def test_renamed_identifiers_give_the_same_verdict_and_the_renamed_cause(reading, name, renamed):
+    from renamed_fixtures import rename
+    folder, mapping, config = renamed
+
+    original, again = _analysis(reading, name), _analysis_of(folder, reading, name, config)
+
+    assert again.verdict == original.verdict
+    assert (again.cause.change.id if again.cause else None) == (rename(original.cause.change.id, mapping) if original.cause else None)
+    assert len(again.suspects) == len(original.suspects)

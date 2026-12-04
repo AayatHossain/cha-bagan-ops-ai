@@ -44,3 +44,18 @@ def rename(text: str, mapping: dict[str, str]) -> str:
     """Replace every old value with its new one, longest first, in one pass."""
     pattern = re.compile("|".join(re.escape(old) for old in sorted(mapping, key=len, reverse=True)))
     return pattern.sub(lambda match: mapping[match.group(0)], text)
+
+
+def renamed_advanced(source: Path, target: Path) -> dict[str, str]:
+    """The same renaming for the Part II data (scenarios and variants), written under target/advanced."""
+    files = [*sorted((source / "advanced").glob("scenario-*.json")), *sorted((source / "advanced" / "variants").glob("*.json"))]
+    texts = {path: path.read_text(encoding="utf-8") for path in files}
+    commits = sorted({sha for text in texts.values() for sha in re.findall(r'"(?:sha|revision)":\s*"(\w{7,})"', text)})
+    # A service's short name is renamed too: flags and config maps are named after it ("ledger.strict-idempotency").
+    short_names = {old.removesuffix("-service"): new.removesuffix("-service") for old, new in SERVICES.items() if old.endswith("-service")}
+    mapping = {**short_names, **SERVICES, **OTHER, **{sha: sha[::-1] for sha in commits}}
+    for path, text in texts.items():
+        written = target / path.relative_to(source)
+        written.parent.mkdir(parents=True, exist_ok=True)
+        written.write_text(rename(text, mapping), encoding="utf-8")
+    return mapping

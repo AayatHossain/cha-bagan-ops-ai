@@ -30,6 +30,7 @@ Raw results live next to it in [evidence/](evidence/).
 - The same scenarios regenerated with seed **4242** (`python pset_final/tools/make_fixtures.py --seed 4242`).
 - Part II: the organizers' advanced fixtures, scenarios I to Q and ten variants, 72 hours of one-minute counters each, with
   OTLP traces and logs and changes from four sources. Scenario R's faulty model outputs (`fixtures/agentic/`).
+- A **renamed** copy of the Part II fixtures too (`renamed_advanced`): the same verdicts, with each cause under its new name.
 - A **renamed** copy of the corrected fixtures (`backend/tests/renamed_fixtures.py`): every service name, commit, record id,
   person's e-mail domain and repository path changed.
 
@@ -55,8 +56,8 @@ python stack/prove_chaos.py      # Section 19: worker, Collector and model down 
 | File | What it holds |
 |---|---|
 | [evidence/part1-run.md](evidence/part1-run.md), [part1-run.json](evidence/part1-run.json) | A to H run end to end: time, commit, seed, reasoner, paid model calls (0), every step and outcome |
-| [evidence/test-run-seed-20261203.txt](evidence/test-run-seed-20261203.txt) | The full test suite: 339 passed, with time and commit |
-| [evidence/test-run-seed-4242.txt](evidence/test-run-seed-4242.txt) | The chain tests on the other seed |
+| [evidence/test-run-seed-20261203.txt](evidence/test-run-seed-20261203.txt) | The full test suite on the shipped fixtures: 525 passed, with time and commit |
+| [evidence/test-run-seed-4242.txt](evidence/test-run-seed-4242.txt) | The full test suite on fixtures regenerated with seed 4242: 525 passed |
 | [evidence/r7-run.md](evidence/r7-run.md), [.json](evidence/r7-run.json) | R7, R9 on the real stack: 19 Part II datasets live vs stored, injected faults, split sampler, Collector outage |
 | [evidence/alerts-run.md](evidence/alerts-run.md), [.json](evidence/alerts-run.json) | R13: the three 14B alerts and the dead-man's switch, fired and cleared in Prometheus |
 | [evidence/degraded-run.json](evidence/degraded-run.json) | R13: the labelled degraded mode with the Collector, Loki and the model down |
