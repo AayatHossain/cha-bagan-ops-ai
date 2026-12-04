@@ -1,0 +1,401 @@
+{
+  "started": "2026-12-05T03:08:57+06:00",
+  "commit": "4cc1ad8",
+  "machine": "Windows 11, no Docker",
+  "same_answer": [
+    {
+      "dataset": "advanced/I",
+      "live": "attributed d41c9e0",
+      "stored": "attributed d41c9e0",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/J",
+      "live": "no_failure",
+      "stored": "no_failure",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "stored"
+      }
+    },
+    {
+      "dataset": "advanced/K",
+      "live": "attributed FLAG-5",
+      "stored": "attributed FLAG-5",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/L",
+      "live": "dependency",
+      "stored": "dependency",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/M",
+      "live": "attributed aa31b77",
+      "stored": "attributed aa31b77",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/N",
+      "live": "insufficient_evidence",
+      "stored": "insufficient_evidence",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "stored"
+      }
+    },
+    {
+      "dataset": "advanced/O",
+      "live": "attributed c9e10a2",
+      "stored": "attributed c9e10a2",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/P",
+      "live": "insufficient_evidence",
+      "stored": "insufficient_evidence",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "advanced/Q",
+      "live": "attributed e7c0a11",
+      "stored": "attributed e7c0a11",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/ambient-waypoint",
+      "live": "attributed 3c9a0de",
+      "stored": "attributed 3c9a0de",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/authorship-ambiguity",
+      "live": "attributed AUDIT-8",
+      "stored": "attributed AUDIT-8",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/gitops-flux-slow",
+      "live": "attributed a41f9c2",
+      "stored": "attributed a41f9c2",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/gitops-revert-conflict",
+      "live": "attributed f3e8d21",
+      "stored": "attributed f3e8d21",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/gitops-sync-window",
+      "live": "attributed a41f9c2",
+      "stored": "attributed a41f9c2",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/http2",
+      "live": "attributed 7f0d2c4",
+      "stored": "attributed 7f0d2c4",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/latency-queueing",
+      "live": "attributed a41f9c2",
+      "stored": "attributed a41f9c2",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/outlier-full",
+      "live": "attributed 8d1e5b3",
+      "stored": "attributed 8d1e5b3",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    },
+    {
+      "dataset": "variant/outlier-partial",
+      "live": "needs_review",
+      "stored": "needs_review",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "stored"
+      }
+    },
+    {
+      "dataset": "variant/stats-missing",
+      "live": "needs_review",
+      "stored": "needs_review",
+      "same": true,
+      "sources": {
+        "counters": "live",
+        "logs": "live",
+        "traces": "live"
+      }
+    }
+  ],
+  "injected_faults": {
+    "trace propagation": {
+      "outcome": "fault",
+      "detail": "1 CLIENT span(s) arrived with no parent: the traceparent header was lost between services. They are still used as evidence of calls that left the caller."
+    },
+    "trace completeness": {
+      "outcome": "ok",
+      "detail": "Every span's parent is in the same trace: no trace arrived in pieces."
+    },
+    "tail sampling": {
+      "outcome": "fault",
+      "detail": "2 Collectors judged traces in the last 15 minutes with no trace-id routing in front of them: each judges only part of a trace, so a part with no error span can be dropped and an error trace can arrive with spans missing."
+    },
+    "exemplars": {
+      "outcome": "gap",
+      "detail": "Prometheus runs without exemplar storage, so exemplars are dropped: a metric point cannot be joined to its trace. Metrics and traces are joined by service and time instead."
+    },
+    "double counting": {
+      "outcome": "ok",
+      "detail": "No record was returned twice."
+    },
+    "log to trace (trace_id)": {
+      "outcome": "ok",
+      "detail": "All 4 log lines with a trace_id join to a stored trace."
+    },
+    "x-request-id": {
+      "outcome": "gap",
+      "detail": "No x-request-id in the logs: this join is not possible on this data."
+    },
+    "service names": {
+      "outcome": "ok",
+      "detail": "2 service(s) join across counters and spans after normalising labels (ledger-service, payments-api). Only in spans: kyc-service."
+    }
+  },
+  "split_sampler": {
+    "check_while_split": {
+      "name": "tail sampling",
+      "outcome": "fault",
+      "detail": "2 Collectors judged traces in the last 15 minutes with no trace-id routing in front of them: each judges only part of a trace, so a part with no error span can be dropped and an error trace can arrive with spans missing.",
+      "records": [
+        "127.0.0.1:18888",
+        "127.0.0.1:8888"
+      ],
+      "record_count": 2
+    },
+    "spans_of_error_traces": {
+      "sent": 12,
+      "kept_one_collector": 12,
+      "kept_split": 12
+    }
+  },
+  "collector_outage": {
+    "outage": {
+      "began": "2026-12-05T03:11:51+06:00",
+      "ended": "2026-12-05T03:13:25+06:00",
+      "seconds": 90
+    },
+    "replay_output": [
+      "http://127.0.0.1:4318/v1/traces: Collector unreachable; holding the batch and retrying",
+      "variant/http2-outage-1796418707: sent 44 spans and 4 log records (1 batches waited for the Collector)"
+    ],
+    "platform_status_timeline": [
+      {
+        "at": "2026-12-05T03:11:48+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:11:55+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:02+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:10+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:17+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:25+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:32+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:39+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:47+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:12:54+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:02+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:09+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:17+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:24+06:00",
+        "collector_up": false,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:31+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:36+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:41+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:46+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:52+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:13:57+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:14:02+06:00",
+        "collector_up": true,
+        "api_answered": true
+      },
+      {
+        "at": "2026-12-05T03:14:08+06:00",
+        "collector_up": true,
+        "api_answered": true
+      }
+    ],
+    "log_lines": {
+      "sent": 4,
+      "stored": 4
+    },
+    "error_spans": {
+      "sent": 8,
+      "stored": 8,
+      "missing": []
+    },
+    "duplicates_dropped": 0,
+    "degraded_seen": true
+  }
+}

@@ -1,0 +1,26 @@
+# Tempo single process, local storage. Its OTLP receiver sits on 24317/24318 so it does not clash with the Collector.
+stream_over_http_enabled: true
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 3200
+  grpc_listen_port: 9097
+distributor:
+  receivers:
+    otlp:
+      protocols:
+        grpc: { endpoint: 127.0.0.1:24317 }
+        http: { endpoint: 127.0.0.1:24318 }
+ingester:
+  max_block_duration: 5m
+query_frontend:
+  search:
+    max_duration: 0
+    query_ingesters_until: 87600h   # replayed spans carry old timestamps: search the ingesters for any time range
+    query_backend_after: 0s
+storage:
+  trace:
+    backend: local
+    local: { path: ${DATA}/blocks }
+    wal: { path: ${DATA}/wal }
+usage_report:
+  reporting_enabled: false

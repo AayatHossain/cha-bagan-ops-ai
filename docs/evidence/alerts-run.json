@@ -1,0 +1,220 @@
+{
+  "started_at": "2026-12-04T20:54:55+00:00",
+  "finished_at": "2026-12-04T21:01:51+00:00",
+  "commit": "4cc1ad8",
+  "platform": "cha-bagan-ops-proof-205454",
+  "prometheus": "http://127.0.0.1:9090",
+  "environment": {
+    "python": "3.13.7",
+    "system": "Windows-11-10.0.26200-SP0"
+  },
+  "incident_id": "INC-001",
+  "dataset": "corrected/A",
+  "alerts": [
+    {
+      "alert": "IndicatorPageBurn",
+      "label": "14B alert 1",
+      "real_or_simulated": "real: Prometheus on the platform's own measurement of replayed telemetry",
+      "fire_trigger": "replay of corrected/A",
+      "fire_triggered_at": "2026-12-04T20:55:11+00:00",
+      "fired_at": "2026-12-04T20:56:06+00:00",
+      "prometheus_active_at": "2026-12-04T20:55:33.599765836Z",
+      "firing_labels": [
+        {
+          "alert_number": "1",
+          "alertname": "IndicatorPageBurn",
+          "platform": "cha-bagan-ops-proof-205454",
+          "service": "payments-api",
+          "severity": "page",
+          "tier": "1"
+        },
+        {
+          "alert_number": "1",
+          "alertname": "IndicatorPageBurn",
+          "platform": "cha-bagan-ops-proof-205454",
+          "service": "payments-api",
+          "severity": "page",
+          "tier": "2"
+        }
+      ],
+      "firing_value": [
+        "1.4199999999999986e+02",
+        "1.4199999999999986e+02"
+      ],
+      "summary": [
+        "payments-api burns its error budget at 142.0x on the page tier's long window",
+        "payments-api burns its error budget at 142.0x on the page tier's long window"
+      ],
+      "clear_trigger": "the fix was applied and the window after it measured (that window is simulated telemetry)",
+      "clear_triggered_at": "2026-12-04T20:58:07+00:00",
+      "cleared_at": "2026-12-04T20:58:37+00:00"
+    },
+    {
+      "alert": "WorkerStalledOrQueueOld",
+      "label": "14B alert 2",
+      "real_or_simulated": "real: the worker process was killed",
+      "fire_trigger": "worker killed; INC-001-P1-A2 queued and waiting",
+      "fire_triggered_at": "2026-12-04T20:56:06+00:00",
+      "fired_at": "2026-12-04T20:58:07+00:00",
+      "prometheus_active_at": "2026-12-04T20:57:33.599765836Z",
+      "firing_labels": [
+        {
+          "alert_number": "2",
+          "alertname": "WorkerStalledOrQueueOld",
+          "platform": "cha-bagan-ops-proof-205454",
+          "reason": "the worker's last heartbeat is too old",
+          "severity": "page"
+        }
+      ],
+      "firing_value": [
+        "1.04934154e+02"
+      ],
+      "summary": [
+        "the worker's last heartbeat is too old: 105s"
+      ],
+      "clear_trigger": "worker restarted; the queue drained",
+      "clear_triggered_at": "2026-12-04T20:58:07+00:00",
+      "cleared_at": "2026-12-04T20:58:37+00:00"
+    },
+    {
+      "alert": "ControllerRevertedPlatformAction",
+      "label": "14B alert 3",
+      "real_or_simulated": "the controller is a simulated stand-in; the detection, metric and alert are real",
+      "fire_trigger": "argocd-standin put Git's value back over the platform's action",
+      "fire_triggered_at": "2026-12-04T20:58:37+00:00",
+      "fired_at": "2026-12-04T20:59:22+00:00",
+      "prometheus_active_at": "2026-12-04T20:59:03.599765836Z",
+      "firing_labels": [
+        {
+          "alert_number": "3",
+          "alertname": "ControllerRevertedPlatformAction",
+          "controller": "argocd-standin",
+          "platform": "cha-bagan-ops-proof-205454",
+          "service": "payments-api",
+          "severity": "page"
+        }
+      ],
+      "firing_value": [
+        "2e+00"
+      ],
+      "summary": [
+        "argocd-standin put back 2 value(s) the platform applied on payments-api"
+      ],
+      "clear_trigger": "the fix landed in Git (simulated) and the controller applied it",
+      "clear_triggered_at": "2026-12-04T20:59:22+00:00",
+      "cleared_at": "2026-12-04T20:59:52+00:00"
+    },
+    {
+      "alert": "PlatformDeadMansSwitch",
+      "label": "R13 dead-man's switch",
+      "real_or_simulated": "real: the API process was killed",
+      "fire_trigger": "API killed",
+      "fire_triggered_at": "2026-12-04T20:59:52+00:00",
+      "fired_at": "2026-12-04T21:00:52+00:00",
+      "prometheus_active_at": "2026-12-04T21:00:48.599765836Z",
+      "firing_labels": [
+        {
+          "alertname": "PlatformDeadMansSwitch",
+          "platform": "cha-bagan-ops-proof-205454",
+          "severity": "page"
+        }
+      ],
+      "firing_value": [
+        "6.109934329986572e+01"
+      ],
+      "summary": [
+        "cha-bagan-ops-proof-205454 has sent no heartbeat for 61s"
+      ],
+      "clear_trigger": "API restarted; heartbeats arrive again",
+      "clear_triggered_at": "2026-12-04T21:00:56+00:00",
+      "cleared_at": "2026-12-04T21:01:51+00:00"
+    }
+  ],
+  "timeline": [
+    {
+      "at": "2026-12-04T20:55:00+00:00",
+      "step": "api and worker started",
+      "detail": "http://127.0.0.1:8021, database C:\\Users\\User\\AppData\\Local\\Temp\\chabagan-alerts-gcpcw4sv\\platform.db"
+    },
+    {
+      "at": "2026-12-04T20:55:10+00:00",
+      "step": "baseline",
+      "detail": "Watchdog firing; this platform's heartbeat is in Prometheus"
+    },
+    {
+      "at": "2026-12-04T20:55:11+00:00",
+      "step": "replayed",
+      "detail": "corrected/A: INC-001 opened (Tier 1 fired: the 1h window burns at 142.0x and the 5m window at 142.0x, both at or above 14.4x.)"
+    },
+    {
+      "at": "2026-12-04T20:56:06+00:00",
+      "step": "IndicatorPageBurn firing",
+      "detail": "payments-api burns its error budget at 142.0x on the page tier's long window; payments-api burns its error budget at 142.0x on the page tier's long window"
+    },
+    {
+      "at": "2026-12-04T20:56:06+00:00",
+      "step": "cause confirmed and fix planned",
+      "detail": "AWAITING_APPROVAL"
+    },
+    {
+      "at": "2026-12-04T20:56:06+00:00",
+      "step": "worker stopped",
+      "detail": "killed the worker process"
+    },
+    {
+      "at": "2026-12-04T20:56:06+00:00",
+      "step": "action queued",
+      "detail": "INC-001-P1-A2 (roll_back) approved and queued while the worker is down"
+    },
+    {
+      "at": "2026-12-04T20:58:07+00:00",
+      "step": "WorkerStalledOrQueueOld firing",
+      "detail": "the worker's last heartbeat is too old: 105s"
+    },
+    {
+      "at": "2026-12-04T20:58:07+00:00",
+      "step": "worker started",
+      "detail": "it applies the waiting action and measures the window after it"
+    },
+    {
+      "at": "2026-12-04T20:58:37+00:00",
+      "step": "WorkerStalledOrQueueOld cleared",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-04T20:58:37+00:00",
+      "step": "IndicatorPageBurn cleared",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-04T20:59:22+00:00",
+      "step": "ControllerRevertedPlatformAction firing",
+      "detail": "argocd-standin put back 2 value(s) the platform applied on payments-api"
+    },
+    {
+      "at": "2026-12-04T20:59:52+00:00",
+      "step": "ControllerRevertedPlatformAction cleared",
+      "detail": ""
+    },
+    {
+      "at": "2026-12-04T20:59:52+00:00",
+      "step": "closed",
+      "detail": "INC-001"
+    },
+    {
+      "at": "2026-12-04T20:59:52+00:00",
+      "step": "api stopped",
+      "detail": "killed the API process; the platform sends no more heartbeats"
+    },
+    {
+      "at": "2026-12-04T21:00:52+00:00",
+      "step": "PlatformDeadMansSwitch firing",
+      "detail": "cha-bagan-ops-proof-205454 has sent no heartbeat for 61s"
+    },
+    {
+      "at": "2026-12-04T21:01:51+00:00",
+      "step": "PlatformDeadMansSwitch cleared",
+      "detail": ""
+    }
+  ]
+}

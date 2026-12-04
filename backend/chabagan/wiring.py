@@ -11,6 +11,7 @@ from chabagan.adapters.circuit_breaker import BreakerPolicy, BreakerReasoning, C
 from chabagan.adapters.fault_policy import FAULT, FaultPolicy
 from chabagan.adapters.llm_policy import LLM, LlmPolicy
 from chabagan.adapters.reasoning_cache import SqliteReasoningCache
+from chabagan.adapters.live_telemetry import LIVE, LiveTelemetry, load_live_settings
 from chabagan.adapters.sqlite_agent_store import SqliteAgentStore
 from chabagan.adapters.reasoner_factory import build_reasoner
 from chabagan.adapters.roles_config import load_roles
@@ -44,6 +45,7 @@ class Platform:
     reasoner: Callable[[], Reasoning]
     agent_store: SqliteAgentStore
     agent: AgentRunner
+    live: LiveTelemetry | None = None  # set when config/telemetry.yaml says source: live
 
 
 def build_platform(settings: Settings) -> Platform:
@@ -62,8 +64,10 @@ def build_platform(settings: Settings) -> Platform:
             reasoners[config] = BreakerReasoning(build_reasoner(config, settings), _breaker(settings))
         return reasoners[config]
 
+    live = _live_telemetry(settings, store, evidence)
+    signals = live or store
     incidents = IncidentService(
-        telemetry=Telemetry(metrics=store, logs=evidence, traces=evidence, changes=evidence),
+        telemetry=Telemetry(metrics=signals, logs=live or evidence, traces=live or evidence, changes=evidence),
         audit=audit,
         clock=SystemClock(),
         listeners=[notifier],
@@ -79,7 +83,13 @@ def build_platform(settings: Settings) -> Platform:
     remediation = RemediationService(incidents, cluster=cluster, aftermath=cluster, outbox=audit)
     policy_breaker = _breaker(settings)  # one breaker for the agent's model, kept across runs
     runner = AgentRunner(incidents, remediation, agent_store, agent_store, lambda name: _policy(name, settings, policy_breaker))
-    return Platform(store, evidence, audit, notifier, cluster, incidents, remediation, configured_reasoner, agent_store, runner)
+    return Platform(store, evidence, audit, notifier, cluster, incidents, remediation, configured_reasoner, agent_store, runner, live)
+
+
+def _live_telemetry(settings: Settings, store, evidence) -> LiveTelemetry | None:
+    """The live backends behind the telemetry ports, when config/telemetry.yaml asks for them (a swap by config only)."""
+    live = load_live_settings(settings.telemetry_config_path or shipped_config("telemetry.yaml"))
+    return LiveTelemetry(store, evidence, live) if live.source == LIVE else None
 
 
 def _breaker(settings: Settings) -> CircuitBreaker:

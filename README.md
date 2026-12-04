@@ -214,6 +214,42 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
 - **Corrections are reused:** when a person corrects a cause, a later incident on the same service and failure mode that
   points at the rejected change goes to review instead. The history names the earlier correction, who made it and why.
 
+**Real telemetry, read by query (R7, R9)**
+
+- A real OpenTelemetry Collector carries the traces and logs into Tempo and Loki, and Prometheus holds the counters. All of
+  them run as plain programs, at the versions the organizers pinned; no Docker is needed (see "The telemetry stack" below).
+- `source: live` in [config/telemetry.yaml](config/telemetry.yaml) makes every stage read the counters, logs and spans by
+  query (PromQL, LogQL, TraceQL) instead of from the stored files. That is the only change: it is a swap by config.
+- Each piece of evidence links to the real query behind it ("open the query"). A metric's id is the PromQL selector itself.
+- The Observe page's **Telemetry pipeline** card shows:
+  - where each signal came from
+  - what the pipeline did to it: a lost traceparent, traces that arrived in pieces, dropped exemplars, records sent twice
+  - how well logs, traces and counters join (by trace_id, x-request-id and normalised service names); a join that fails is
+    shown as a gap
+  - the platform's own query load against its budget
+- Each backend is behind a circuit breaker. If one is down, or the platform's own query budget (`max_queries_per_minute`) is
+  spent, the stored copy answers and the card says "Degraded".
+- Proof on the real stack: `python stack/prove_r7.py` writes [docs/evidence/r7-run.md](docs/evidence/r7-run.md).
+
+**The platform watches itself (R13)**
+
+- The platform sends its own traces, metrics and logs to the OpenTelemetry Collector, and serves its metrics on
+  `GET /metrics`. Each pipeline stage, agent tool call and model call is a span.
+- The **Platform** page shows:
+  - for each watched service: the request rate, error rate, burn rate, error budget left, and requests excluded by each rule
+  - the worker, the action queue, and the platform's own request rate and latency
+  - the alerts, and a clear **Degraded mode** label when the Collector, Prometheus, Loki, Tempo or the model is down
+- The platform keeps working when those are down; it counts what it could not send.
+- The alerts live in [stack/rules/platform.yml](stack/rules/platform.yml) and their thresholds in
+  [config/telemetry.yaml](config/telemetry.yaml). Each has a condition, a window and a recovery condition:
+  1. a service burns its error budget past the page threshold
+  2. the worker stops or an action waits too long
+  3. a self-healing controller undoes a platform fix
+- `PlatformDeadMansSwitch` fires when the platform stops reporting. `PlatformWatchdog` always fires; if it disappears,
+  the alert path itself is broken.
+- Proof: start the stack and run `python stack/prove_alerts.py`. It uses its own temporary database and makes no model calls.
+  Results: [docs/evidence/alerts-run.md](docs/evidence/alerts-run.md).
+
 **Guardrails (Part II, R16)**
 
 "A prompt is not a guardrail": every check below is code outside the model, and a refused step names its layer.
@@ -301,7 +337,6 @@ expected behaviour, labels every result implemented, measured, simulated or prop
   data, so after an action on Part II data there is no new telemetry to measure. Only daily sync-window schedules are read.
 - **M's retries are not measured:** the data has no retry counter, so "a retry storm" is the likely reading, not a measured one.
 - **The expected answers for I to Q** are our reading of the statement; the organizers withhold the official ones.
-- **Not built yet:** live telemetry, the platform watching itself, and the load balancer.
 
 ## Setup
 
@@ -346,6 +381,51 @@ To start the demo again with no incidents (the simulated cluster goes back to th
 cd backend
 python -m chabagan.reset_incidents
 ```
+
+## The telemetry stack (optional; for R7, R9, R13)
+
+Plain programs, no Docker. They need about 1 GB of memory together.
+
+```bash
+python stack/fetch.py                 # once: downloads the Collector, Prometheus, Loki, Tempo and nginx into stack/bin
+python stack/telemetry.py start       # starts all four and waits until each is ready
+python stack/replay.py I              # one scenario: traces and logs through the Collector, counters into Prometheus
+python stack/replay.py --variant http2
+python stack/telemetry.py status      # or: stop
+```
+
+Then set `source: live` in [config/telemetry.yaml](config/telemetry.yaml). The pipeline faults of R7:
+
+```bash
+python stack/telemetry.py outage 90                   # the Collector is down for 90 seconds
+python stack/telemetry.py split on                    # a second Collector on 14317/14318
+python stack/replay.py --variant http2 --split --tag variant/http2-split
+```
+
+The configs are in [stack/config/](stack/config/). The data, logs and process ids go to `stack/data/`, which is not committed.
+
+## Two API copies behind a load balancer (R17)
+
+The platform can run as two copies of the API (ports 8001 and 8002) behind nginx (port 8080), with the worker as its own
+program. All of them use one database file, so either copy can answer any request, and an action sent twice with the same
+key is still applied once.
+
+```bash
+python stack/fetch.py                 # once: nginx (and the telemetry stack)
+cd frontend && npm run build && cd .. # nginx serves the built page
+python stack/serve.py start           # then open http://127.0.0.1:8080
+python stack/serve.py kill api-1      # end one copy, as a crash would; the page keeps working
+python stack/serve.py start api-1     # bring it back
+python stack/serve.py status          # or: stop
+```
+
+- `GET /api/health` says the program is alive. `GET /api/ready` checks the database, the worker, the action queue and the
+  model, and answers 503 naming what is wrong. Its limits are in [config/serving.yaml](config/serving.yaml).
+- nginx uses passive health checks: after 2 failed requests (each sent on to the other copy) it stops using a copy, and
+  tries it again every 10 seconds.
+- Proof: `python stack/prove_r17.py` opens an incident, kills one copy in the middle, sends the same action twice and
+  restarts the copy. Results: [docs/evidence/r17-run.md](docs/evidence/r17-run.md) (0 of 87 requests failed; 1 effect, 2 records).
+  It uses the rules only, never the paid model.
 
 ## Change the numbers
 

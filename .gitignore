@@ -14,3 +14,7 @@ __pycache__/
 # Frontend
 node_modules/
 dist/
+
+# The telemetry stack: downloaded programs and their data (python stack/fetch.py)
+stack/bin/
+stack/data/

@@ -1,0 +1,110 @@
+{
+  "run_at": "2026-12-04T21:02:38+00:00",
+  "setup": "Collector health and OTLP pointed at closed ports, Loki at a closed port, model endpoint 127.0.0.1:9 with no key; Prometheus and Tempo real",
+  "replay": {
+    "incident": "INC-001",
+    "status": "NEEDS_REVIEW",
+    "opened": true
+  },
+  "degraded": [
+    {
+      "component": "collector",
+      "why": "http://127.0.0.1:13999/ did not answer (ConnectTimeout)",
+      "effect": "the platform's own traces, metrics and logs are not delivered; they are dropped and counted, and /metrics still answers"
+    },
+    {
+      "component": "loki",
+      "why": "http://127.0.0.1:13998/ready did not answer (ConnectTimeout)",
+      "effect": "the platform's own logs are not stored"
+    },
+    {
+      "component": "traces export",
+      "why": "the Collector did not accept the batch",
+      "effect": "5 traces items dropped so far and counted; the platform keeps working"
+    },
+    {
+      "component": "metrics export",
+      "why": "the Collector did not accept the batch",
+      "effect": "50 metrics items dropped so far and counted; the platform keeps working"
+    },
+    {
+      "component": "logs export",
+      "why": "the Collector did not accept the batch",
+      "effect": "6 logs items dropped so far and counted; the platform keeps working"
+    },
+    {
+      "component": "model",
+      "why": "ReasoningUnavailable",
+      "effect": "the rules read the evidence; findings wait for a person to review"
+    }
+  ],
+  "dependencies": [
+    {
+      "name": "collector",
+      "up": false,
+      "detail": "http://127.0.0.1:13999/ did not answer (ConnectTimeout)",
+      "checked_at": 1796418156.2203348
+    },
+    {
+      "name": "prometheus",
+      "up": true,
+      "detail": "http://127.0.0.1:9090/-/ready answered 200",
+      "checked_at": 1796418155.2148304
+    },
+    {
+      "name": "loki",
+      "up": false,
+      "detail": "http://127.0.0.1:13998/ready did not answer (ConnectTimeout)",
+      "checked_at": 1796418156.221115
+    },
+    {
+      "name": "tempo",
+      "up": true,
+      "detail": "http://127.0.0.1:3200/ready answered 200",
+      "checked_at": 1796418155.2154806
+    }
+  ],
+  "model": {
+    "adapter": "llm",
+    "calls": 1,
+    "failures": 1,
+    "last_outcome": "failed",
+    "last_at": 1796418152.7890108,
+    "last_error": "ReasoningUnavailable",
+    "down": true,
+    "configured": "llm",
+    "in_use": true
+  },
+  "telemetry": {
+    "traces": {
+      "signal": "traces",
+      "batches_sent": 0,
+      "batches_failed": 1,
+      "items_dropped": 5,
+      "last_ok_at": null,
+      "last_failure_at": 1796418154.9699843,
+      "last_error": "the Collector did not accept the batch",
+      "failing": true
+    },
+    "metrics": {
+      "signal": "metrics",
+      "batches_sent": 0,
+      "batches_failed": 1,
+      "items_dropped": 50,
+      "last_ok_at": null,
+      "last_failure_at": 1796418158.2385485,
+      "last_error": "the Collector did not accept the batch",
+      "failing": true
+    },
+    "logs": {
+      "signal": "logs",
+      "batches_sent": 0,
+      "batches_failed": 2,
+      "items_dropped": 6,
+      "last_ok_at": null,
+      "last_failure_at": 1796418157.9700983,
+      "last_error": "the Collector did not accept the batch",
+      "failing": true
+    }
+  }
+}

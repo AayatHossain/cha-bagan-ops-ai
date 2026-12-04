@@ -1,0 +1,55 @@
+# Where the telemetry comes from (statement R7, R9, R13).
+#
+#   fixtures  the stored fixture files, read from SQLite (the default; nothing else has to run)
+#   live      the running stack: an OpenTelemetry Collector in front of Prometheus, Loki and Tempo
+#
+# Start the stack with: python stack/telemetry.py start   (plain programs, no Docker)
+source: fixtures
+
+backends:
+  collector_otlp_grpc: 127.0.0.1:4317
+  collector_otlp_http: http://127.0.0.1:4318
+  collector_health: http://127.0.0.1:13133
+  prometheus: http://127.0.0.1:9090
+  loki: http://127.0.0.1:3100
+  tempo: http://127.0.0.1:3200
+
+# How the platform queries the backends (R9). Its own query load is bounded.
+live:
+  timeout_seconds: 5            # one query
+  cache_seconds: 30             # a dataset's telemetry is read at most once per this period
+  max_queries_per_minute: 120   # over all backends; past this the cached or stored copy answers
+  breaker_failures: 3           # failures in a row before a backend counts as down
+  breaker_open_seconds: 30      # how long the stored copy answers before the backend is tried again
+
+# The platform's own telemetry (R13): where it sends its traces, metrics and logs.
+self_telemetry:
+  enabled: true
+  otlp_http: http://127.0.0.1:4318
+  service_name: cha-bagan-ops
+  # How the platform sends its own telemetry. Export runs in the background with a bounded queue and short
+  # timeouts: when the Collector is down the platform keeps working, counts what it dropped and says it is degraded.
+  export_interval_seconds: 5      # metrics pushed to the Collector this often (also served on GET /metrics)
+  export_timeout_seconds: 2
+  max_queue_size: 2048            # spans or log records waiting to be sent; past this they are dropped and counted
+  probe_timeout_seconds: 1        # each backend's health check, for the degraded label on the dashboard
+  probe_every_seconds: 10
+  # The platform's own SLO, on its own API (not the services it watches).
+  slo:
+    availability: 0.99            # share of API requests answered without a 5xx
+    latency_seconds: 0.5          # a request slower than this is slow
+    latency_target: 0.95          # share of API requests that must be faster than latency_seconds
+    window_seconds: 300           # the dashboard measures both over this rolling window
+  # Thresholds of the 14B alerts. The Prometheus rules in stack/rules/platform.yml read them from /metrics,
+  # so this file stays the only place they are set.
+  alerts:
+    worker_stall_seconds: 60      # alert 2: the worker's last heartbeat is older than this
+    queue_age_seconds: 120        # alert 2: the oldest waiting action is older than this
+    dead_mans_switch_seconds: 60  # the platform has sent no heartbeat for this long
+  # What stack/prove_alerts.py drives to make each alert fire and clear.
+  alert_proof:
+    dataset: corrected/A          # a scenario whose fix runs and recovers
+    operator: sre-demo            # the demo account that confirms, approves and closes
+    controller: argocd-standin    # the name of the stand-in self-healing controller (simulated)
+    api_port: 8021                # a free port for the proof's own API instance
+    platform_name: cha-bagan-ops-proof   # its own name, so its alerts are not mixed with the demo API's

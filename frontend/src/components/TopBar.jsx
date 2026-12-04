@@ -33,6 +33,14 @@ export default function TopBar({
         >
           Incidents
         </button>
+        <button
+          type="button"
+          className={stage === 'platform' ? 'pill pill-active' : 'pill pill-link'}
+          aria-current={stage === 'platform' ? 'page' : undefined}
+          onClick={() => onStage('platform')}
+        >
+          Platform
+        </button>
         <span className="stages-divider" aria-hidden="true" />
         {STAGES.map((name) => {
           const id = name.toLowerCase()

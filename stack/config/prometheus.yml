@@ -1,0 +1,18 @@
+# Prometheus for the native stack. Exemplar storage is left off on purpose (the organizers' "dropped exemplars" fault).
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+rule_files:
+  - ${STACK}/rules/*.yml
+scrape_configs:
+  - job_name: otel-collector
+    static_configs: [{ targets: ["127.0.0.1:8889", "127.0.0.1:18889"] }]
+  # The Collectors' own metrics: how many replicas receive spans (a split tail sampler shows as more than one).
+  - job_name: otel-collector-self
+    static_configs: [{ targets: ["127.0.0.1:8888", "127.0.0.1:18888"] }]
+  - job_name: prometheus
+    static_configs: [{ targets: ["127.0.0.1:9090"] }]
+  # R13: the platform's own /metrics (the API on 8000, and the two instances behind the balancer).
+  - job_name: cha-bagan-ops
+    metrics_path: /metrics
+    static_configs: [{ targets: ["127.0.0.1:8000", "127.0.0.1:8001", "127.0.0.1:8002"] }]

@@ -65,3 +65,11 @@ export const fetchChanges = (datasetId) => getJson(`/api/changes?dataset=${encod
 export const fetchCounterSlo = (datasetId) => getJson(`/api/counter-slo?dataset=${encodeURIComponent(datasetId)}`)
 
 export const fetchCounterAttribution = (datasetId) => getJson(`/api/counter-attribution?dataset=${encodeURIComponent(datasetId)}`)
+
+export function fetchTelemetryStatus() {
+  return getJson('/api/telemetry/status')
+}
+
+export function fetchTelemetryChecks(datasetId) {
+  return getJson(`/api/telemetry/checks?dataset=${encodeURIComponent(datasetId)}`)
+}

@@ -1,4 +1,5 @@
 """Shared test setup: a store holding the fixtures, and a fixed SLO configuration."""
+import os
 import shutil
 from pathlib import Path
 
@@ -10,6 +11,9 @@ from chabagan.adapters.sqlite_store import SqliteMetricsStore
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.observe import observe
 from chabagan.settings import Settings
+
+# The tests never send the platform's own telemetry to a running Collector (tests that need it pass fakes).
+os.environ.setdefault("CHABAGAN_SELF_TELEMETRY", "0")
 
 # CHABAGAN_FIXTURES points the tests at regenerated fixtures (another --seed).
 FIXTURES_DIR = Settings.from_env().fixtures_dir

@@ -90,6 +90,7 @@ from chabagan.core.roles import (
     Roles,
 )
 from chabagan.core.slo_config import SloConfig
+from chabagan.core.stage_tracing import NO_STAGE_TRACING, StageTracer
 
 
 DECISION_PERMISSIONS = {APPROVE: APPROVE_ACTION, REJECT: REJECT_ACTION, ESCALATE_DECISION: ESCALATE}
@@ -123,6 +124,8 @@ class Settings:
 
 
 class IncidentService:
+    stages: StageTracer = NO_STAGE_TRACING  # marks each pipeline stage for the platform's own traces (R13)
+
     def __init__(
         self,
         telemetry: Telemetry,
@@ -384,7 +387,8 @@ class IncidentService:
 
     def _decide(self, dataset: Dataset, observation, attribution, platform: Account) -> ReplayDecision:
         service = observation.slo.service
-        detection = detect(observation, attribution.findings)
+        with self.stages.stage("decide"):
+            detection = detect(observation, attribution.findings)
         if not detection.opens:
             return ReplayDecision(service, False, None, detection.reason, None)
 
@@ -468,14 +472,17 @@ class IncidentService:
 
     def _replay_counters(self, dataset: Dataset, platform: Account) -> ReplayDecision:
         config = self.settings.slo()
-        report = observe_counters(dataset, config, self.telemetry.metrics)
+        with self.stages.stage("observe"):
+            report = observe_counters(dataset, config, self.telemetry.metrics)
         if report is None:
             return ReplayDecision("", False, None, "No counter SLO is configured (counter_slos in config/slo.yaml).", None)
-        detection = detect_counters(report.results, config.counter_slos, dataset.window_end)
+        with self.stages.stage("decide"):
+            detection = detect_counters(report.results, config.counter_slos, dataset.window_end)
         if not detection.opens:
             return ReplayDecision(detection.service, False, None, detection.reason, None)
 
-        analysis = self.counter_analysis(dataset, detection.onset)
+        with self.stages.stage("attribute"):
+            analysis = self.counter_analysis(dataset, detection.onset)
         indicator = counter_indicator(detection.lead, analysis, config.burn_rate_ladder)
         finding = counter_finding(analysis, detection.service)
         blast = counter_blast(analysis, indicator, detection.service)
@@ -519,16 +526,18 @@ class IncidentService:
     def _analyse(self, dataset: Dataset) -> tuple[ObserveReport, AttributionReport]:
         """Observe and Attribute on the stored telemetry of one dataset."""
         config = self.settings.slo()
-        report = observe(dataset, config, self.telemetry.metrics)
-        attribution = attribute(
-            report,
-            config,
-            self.telemetry.metrics,
-            self.telemetry.logs,
-            self.telemetry.traces,
-            self.telemetry.changes,
-            self.settings.reasoning(),
-        )
+        with self.stages.stage("observe"):
+            report = observe(dataset, config, self.telemetry.metrics)
+        with self.stages.stage("attribute"):
+            attribution = attribute(
+                report,
+                config,
+                self.telemetry.metrics,
+                self.telemetry.logs,
+                self.telemetry.traces,
+                self.telemetry.changes,
+                self.settings.reasoning(),
+            )
         return report, attribution
 
     def attribute_again(self, draft: Draft, incident: Incident, platform: Account) -> None:
@@ -560,7 +569,8 @@ class IncidentService:
             safety,
         )
         context = self._gate_context(incident, roles, changes)
-        return plan, {action.id: run_gate(action, context) for action in plan.actions}
+        with self.stages.stage("gate"):
+            return plan, {action.id: run_gate(action, context) for action in plan.actions}
 
     def _gate_context(self, incident: Incident, roles: Roles, changes) -> GateContext:
         dataset_id = incident.dataset_id

@@ -9,6 +9,7 @@ claimed by one worker only and applied once.
 import threading
 import time
 
+from chabagan.adapters.self_instrument import instrument
 from chabagan.settings import Settings
 from chabagan.wiring import Platform, build_platform
 
@@ -38,7 +39,9 @@ if __name__ == "__main__":
     print(f"worker: watching the outbox in {settings.database_path}", flush=True)
     stop_signal = threading.Event()
     try:
-        run_forever(build_platform(settings), stop_signal)
+        platform = build_platform(settings)
+        instrument(platform, None, settings, watch_gauges=False)  # R13: the worker's own spans and its heartbeat
+        run_forever(platform, stop_signal)
     except KeyboardInterrupt:
         stop_signal.set()
         time.sleep(0)

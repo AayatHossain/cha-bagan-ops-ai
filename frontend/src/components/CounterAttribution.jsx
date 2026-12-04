@@ -105,6 +105,14 @@ export default function CounterAttribution({ dataset, utcOffset }) {
           {analysis.evidence.map((item) => (
             <li key={item.record_id}>
               <code className="record-id">{item.record_id}</code> {item.kind}: {item.shows}
+              {item.query_url && (
+                <>
+                  {' '}
+                  <a href={item.query_url} target="_blank" rel="noreferrer">
+                    open the query
+                  </a>
+                </>
+              )}
             </li>
           ))}
         </ul>

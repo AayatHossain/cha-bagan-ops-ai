@@ -1,0 +1,56 @@
+# The organizers' Collector pipeline (Part II, R7), with native addresses instead of Docker service names.
+# ${...} values are filled in by stack/telemetry.py.
+extensions:
+  health_check: { endpoint: 127.0.0.1:${HEALTH_PORT} }
+
+receivers:
+  otlp:
+    protocols:
+      grpc: { endpoint: 127.0.0.1:${GRPC_PORT} }
+      http: { endpoint: 127.0.0.1:${HTTP_PORT} }
+
+processors:
+  memory_limiter: { check_interval: 1s, limit_mib: 512 }
+  batch: {}
+  resource:
+    attributes:
+      - { key: deployment.environment, value: cha-bagan-ops-local, action: upsert }
+  # Anti-Corruption Layer at pipeline level: copy the legacy Envoy attribute into the stable one.
+  transform:
+    trace_statements:
+      - context: span
+        statements:
+          - set(attributes["http.response.status_code"], attributes["http.status_code"]) where attributes["http.response.status_code"] == nil and attributes["http.status_code"] != nil
+  tail_sampling:
+    decision_wait: 10s
+    policies:
+      - { name: keep-errors, type: status_code, status_code: { status_codes: [ERROR] } }
+      - { name: sample-rest, type: probabilistic, probabilistic: { sampling_percentage: 10 } }
+
+exporters:
+  otlp/tempo:
+    endpoint: 127.0.0.1:24317
+    tls: { insecure: true }
+  otlphttp/loki:
+    endpoint: http://127.0.0.1:3100/otlp
+  prometheus:
+    endpoint: 127.0.0.1:${METRICS_PORT}
+  debug: { verbosity: basic }
+
+service:
+  extensions: [health_check]
+  telemetry:
+    metrics: { address: 127.0.0.1:${SELF_METRICS_PORT} }
+  pipelines:
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, transform, tail_sampling, batch]
+      exporters: [otlp/tempo, debug]
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [otlphttp/loki]
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, resource, batch]
+      exporters: [prometheus]

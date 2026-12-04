@@ -1,0 +1,45 @@
+# Loki single process, filesystem storage. Old samples are accepted: replayed fixtures carry their original times.
+auth_enabled: false
+server:
+  http_listen_address: 127.0.0.1
+  http_listen_port: 3100
+  grpc_listen_address: 127.0.0.1
+  grpc_listen_port: 9096
+common:
+  instance_addr: 127.0.0.1
+  path_prefix: ${DATA}
+  storage:
+    filesystem:
+      chunks_directory: ${DATA}/chunks
+      rules_directory: ${DATA}/rules
+  replication_factor: 1
+  ring:
+    kvstore:
+      store: inmemory
+schema_config:
+  configs:
+    - from: 2020-10-24
+      store: tsdb
+      object_store: filesystem
+      schema: v13
+      index: { prefix: index_, period: 24h }
+limits_config:
+  allow_structured_metadata: true
+  reject_old_samples: false
+  max_query_length: 0
+  max_query_lookback: 0
+  otlp_config:
+    resource_attributes:
+      attributes_config:
+        - action: index_label   # the replayed scenario becomes a stream label, so a query can pick one dataset
+          attributes: [scenario]
+ingester:
+  # Queries for older times read only what is saved to disk. Replayed data carries old timestamps,
+  # so a quiet stream is saved after a minute instead of thirty (stack/replay.py also asks for a flush).
+  chunk_idle_period: 1m
+query_range:
+  results_cache:
+    cache:
+      embedded_cache: { enabled: true, max_size_mb: 100 }
+analytics:
+  reporting_enabled: false

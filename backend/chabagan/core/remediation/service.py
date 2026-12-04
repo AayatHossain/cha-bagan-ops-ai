@@ -142,6 +142,10 @@ class RemediationService:
         entry = self.outbox.claim_next(now, self.stale_after_seconds)
         if entry is None:
             return False
+        with self.incidents.stages.stage("execute"):
+            return self._run_entry(entry)
+
+    def _run_entry(self, entry: OutboxEntry) -> bool:
         incident = self.incidents.incident(entry.incident_id)
         recorded = next((item for item in incident.executions if item["idempotency_key"] == entry.key), None)
         if recorded is not None:

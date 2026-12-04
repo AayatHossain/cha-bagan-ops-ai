@@ -33,7 +33,11 @@ from chabagan.adapters.incident_json import (
     roles_to_json,
 )
 from chabagan.adapters.api_git import create_git_router
+from chabagan.adapters.api_health import create_health_router
 from chabagan.adapters.api_learning import learning_router
+from chabagan.adapters.api_platform import platform_router
+from chabagan.adapters.api_telemetry import telemetry_router, with_links
+from chabagan.adapters.self_instrument import instrument
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
 from chabagan.core.attribution.rule_reasoner import RuleReasoner
@@ -193,7 +197,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             stop.set()
 
     app = FastAPI(title="CHA-BAGAN OPS AI", lifespan=lifespan)
+    instrumented = instrument(platform, app, settings)  # R13: the platform's own traces, metrics (GET /metrics) and logs
+    app.include_router(platform_router(platform, instrumented))
     app.include_router(_learning_routes(settings, platform))
+    signals = incidents.telemetry  # the ports every stage reads: stored fixtures, or the live backends (config/telemetry.yaml)
+    app.include_router(telemetry_router(platform.live, signals, lambda dataset_id: stored_dataset(dataset_id)))
     app.include_router(create_git_router(store, evidence, incidents.settings.roles, incidents.settings.safety,
                                          settings.database_path.parent / "git", settings.database_path))
 
@@ -264,7 +272,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.get("/api/counter-slo")
     def counter_slo(dataset: str):
         """Part II: every counter SLO judged minute by minute over the dataset's 72 hours, with each alert's timeline."""
-        report = observe_counters(stored_dataset(dataset), load_slo_config(settings.slo_config_path), store)
+        report = observe_counters(stored_dataset(dataset), load_slo_config(settings.slo_config_path), signals.metrics)
         if report is None:
             raise ApiError(404, "NO_COUNTERS", f"{dataset} holds no counters, or no counter SLO is configured.",
                            "Counter SLOs are set under counter_slos in config/slo.yaml; Part II datasets hold the counters.")
@@ -277,7 +285,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         analysis = incidents.counter_analysis_for(dataset)
         if analysis is None:
             raise ApiError(404, "NO_COUNTERS", f"{dataset} has request rows: use /api/attribute.", "Part II datasets hold counters only.")
-        return counter_analysis_to_json(analysis)
+        return with_links(counter_analysis_to_json(analysis), platform.live, dataset)
 
     @app.get("/api/slo/export")
     def export_slo(format: str = "openslo"):
@@ -303,8 +311,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """The stored metric series, log lines and trace spans of a dataset."""
         found = stored_dataset(dataset)
         return {
-            **observations_to_json(store.metric_series(found.id), evidence.log_lines(found.id), evidence.trace_spans(found.id)),
-            "counters": [counter_to_json(series) for series in store.counter_series(found.id)],
+            **observations_to_json(store.metric_series(found.id), signals.logs.log_lines(found.id), signals.traces.trace_spans(found.id)),
+            "counters": [counter_to_json(series) for series in signals.metrics.counter_series(found.id)],
             "context": store.dataset_context(found.id),
         }
 
@@ -452,10 +460,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """A person changes an action's values; the edit is kept as a correction and checked by the gate again."""
         return incident_view(incidents.edit_plan(incident_id, body.actor, plan_id, body.action_id, body.changes, body.reason))
 
-    @app.get("/api/health")
-    def health():
-        """The platform's own state. It reads only the platform's database, so it answers while a monitored service is down."""
-        return {"status": "ok", "database": "ok", "queue": platform.audit.queue_state(), "inline_worker": settings.inline_worker}
+    # Liveness (/api/health) and readiness (/api/ready) for the load balancer (R17).
+    app.include_router(create_health_router(platform, settings))
 
     @app.get("/api/history/{entity_id}")
     def get_history(entity_id: str):

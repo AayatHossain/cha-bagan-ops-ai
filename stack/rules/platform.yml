@@ -1,0 +1,126 @@
+# The platform's own alerts (statement R13 and 14B). Prometheus loads this file; there is no Alertmanager:
+# the platform reads the alerts' state from Prometheus (GET /api/v1/rules) and shows it on its dashboard.
+#
+# No threshold is written here. Each comes from the platform's own metrics, which it reads from
+# config/telemetry.yaml (chabagan_alert_threshold_seconds, chabagan_self_slo_objective) and config/slo.yaml
+# (chabagan_slo_burn_threshold), so a change there changes the alert too.
+#
+# A metric reaches Prometheus two ways: scraped from the API's GET /metrics, or pushed by OTLP through the
+# Collector (job and instance then differ). Every data point carries `platform` and `platform_instance` labels,
+# so the rules group by those and the two paths count once.
+groups:
+  - name: cha-bagan-ops-recording
+    interval: 15s
+    rules:
+      # The platform's own API: requests per second, the share answered with a 5xx, the share answered fast.
+      - record: chabagan:http_requests:rate5m
+        expr: sum by (platform) (max by (platform, platform_instance, route, method, status_class) (rate(chabagan_http_requests_total[5m])))
+      - record: chabagan:http_errors:ratio_rate5m
+        expr: |
+          (sum by (platform) (max by (platform, platform_instance, route, method, status_class) (rate(chabagan_http_requests_total{status_class="5xx"}[5m]))) or chabagan:http_requests:rate5m * 0)
+          / chabagan:http_requests:rate5m
+      - record: chabagan:http_fast:ratio_rate5m
+        expr: |
+          sum by (platform) (max by (platform, platform_instance, route, method, status_class) (rate(chabagan_http_requests_fast_total[5m])))
+          / chabagan:http_requests:rate5m
+
+  - name: cha-bagan-ops-alerts
+    interval: 15s
+    rules:
+      # ---- 14B alert 1: a watched service's indicator crosses the page burn threshold ----
+      - alert: IndicatorPageBurn
+        expr: |
+          (
+            max by (platform, service, sli, tier) (chabagan_slo_burn_rate{action="page", window="long"})
+              >= on (platform, service, sli, tier) max by (platform, service, sli, tier) (chabagan_slo_burn_threshold{action="page"})
+          )
+          and on (platform, service, sli, tier)
+          (
+            max by (platform, service, sli, tier) (chabagan_slo_burn_rate{action="page", window="short"})
+              >= on (platform, service, sli, tier) max by (platform, service, sli, tier) (chabagan_slo_burn_threshold{action="page"})
+          )
+        for: 30s
+        labels: { severity: page, alert_number: "1" }
+        annotations:
+          summary: "{{ $labels.service }} burns its error budget at {{ $value | printf \"%.1f\" }}x on page tier {{ $labels.tier }}'s long window"
+          condition: "Both windows of the page tier (config/slo.yaml burn_rate_ladder) burn at or above the tier's factor, on the service's latest measurement"
+          window: "The tier's long and short windows (for example 1h and 5m), held for 30s"
+          recovery: "Either window falls below the factor, for example once the window measured after a verified fix shows the recovery"
+
+      # ---- 14B alert 2: the worker stalls, or the action queue grows too old ----
+      - alert: WorkerStalledOrQueueOld
+        expr: |
+          label_replace(
+            max by (platform) (chabagan_worker_heartbeat_age_seconds)
+              > on (platform) max by (platform) (chabagan_alert_threshold_seconds{alert="worker_stall"}),
+            "reason", "the worker's last heartbeat is too old", "platform", ".*")
+          or
+          label_replace(
+            max by (platform) (chabagan_action_queue_oldest_age_seconds)
+              > on (platform) max by (platform) (chabagan_alert_threshold_seconds{alert="queue_age"}),
+            "reason", "the oldest waiting action is too old", "platform", ".*")
+        for: 30s
+        labels: { severity: page, alert_number: "2" }
+        annotations:
+          summary: "{{ $labels.reason }}: {{ $value | printf \"%.0f\" }}s"
+          condition: "The worker's heartbeat is older than worker_stall_seconds, or the oldest waiting action is older than queue_age_seconds (config/telemetry.yaml)"
+          window: "Read at every collection (every few seconds), held for 30s"
+          recovery: "The worker beats again and the queue drains below the age threshold"
+
+      # ---- 14B alert 3: a self-healing controller reverts a platform action ----
+      - alert: ControllerRevertedPlatformAction
+        expr: max by (platform, service, controller) (chabagan_controller_reverted_actions) > 0
+        for: 15s
+        labels: { severity: page, alert_number: "3" }
+        annotations:
+          summary: "{{ $labels.controller }} put back {{ $value }} value(s) the platform applied on {{ $labels.service }}"
+          condition: "A value the platform applied (its action_executed record) was overwritten later by a self-healing controller's write, and is still overwritten"
+          window: "Every write since the action, read at every collection, held for 15s"
+          recovery: "The platform's value is live again, for example once the fix lands in Git and the controller applies it"
+
+      # ---- R13: the dead-man's switch. Fires when the platform stops reporting at all ----
+      - alert: PlatformDeadMansSwitch
+        expr: |
+          time() - max by (platform) (max_over_time(chabagan_platform_heartbeat_timestamp_seconds[15m]))
+            > on (platform) max by (platform) (max_over_time(chabagan_alert_threshold_seconds{alert="dead_mans_switch"}[15m]))
+        for: 0s
+        labels: { severity: page }
+        annotations:
+          summary: "{{ $labels.platform }} has sent no heartbeat for {{ $value | printf \"%.0f\" }}s"
+          condition: "No instance of the platform reported its heartbeat for longer than dead_mans_switch_seconds (config/telemetry.yaml)"
+          window: "Any heartbeat in the last 15 minutes; after 15 minutes of silence the platform counts as removed"
+          recovery: "A heartbeat arrives again"
+
+      # ---- The alert path itself: always firing. If it is missing, rule evaluation is broken ----
+      - alert: PlatformWatchdog
+        expr: vector(1)
+        labels: { severity: none }
+        annotations:
+          summary: "Always firing, on purpose: its absence means Prometheus is not evaluating these rules"
+          condition: "Always true"
+          window: "Every evaluation"
+          recovery: "Never clears while the alert path works"
+
+      # ---- R13: the platform's own SLO, on its own API ----
+      - alert: PlatformApiErrors
+        expr: |
+          chabagan:http_errors:ratio_rate5m
+            > on (platform) (1 - max by (platform) (chabagan_self_slo_objective{slo="availability"}))
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "{{ $labels.platform }}'s own API answers {{ $value | humanizePercentage }} of requests with a 5xx"
+          condition: "The 5xx share of the platform's own API is above 1 - the availability objective (config/telemetry.yaml)"
+          window: "5 minutes, held for 2m"
+          recovery: "The 5xx share falls back under the allowance"
+      - alert: PlatformApiSlow
+        expr: |
+          chabagan:http_fast:ratio_rate5m
+            < on (platform) max by (platform) (chabagan_self_slo_objective{slo="latency"})
+        for: 2m
+        labels: { severity: ticket }
+        annotations:
+          summary: "Only {{ $value | humanizePercentage }} of {{ $labels.platform }}'s own API requests are fast enough"
+          condition: "The share of API requests answered within latency_seconds is under latency_target (config/telemetry.yaml)"
+          window: "5 minutes, held for 2m"
+          recovery: "The fast share is back at or above the target"

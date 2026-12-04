@@ -3,9 +3,11 @@ import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetch
 import AttributeView from './components/AttributeView.jsx'
 import CounterAttribution from './components/CounterAttribution.jsx'
 import IncidentsView from './components/IncidentsView.jsx'
+import LiveTelemetry from './components/LiveTelemetry.jsx'
 import CounterData from './components/CounterData.jsx'
 import CounterSlos from './components/CounterSlos.jsx'
 import OtherServices from './components/OtherServices.jsx'
+import PlatformDashboard from './components/PlatformDashboard.jsx'
 import ServiceView from './components/ServiceView.jsx'
 import TopBar from './components/TopBar.jsx'
 import { localTime } from './format.js'
@@ -16,6 +18,7 @@ const REFRESH_MS = 5000
 // The stages that are built, and the backend call each one shows.
 const STAGE_LOADERS = { observe: fetchObservation, attribute: fetchAttribution }
 const INCIDENTS = 'incidents'
+const PLATFORM = 'platform'
 const DEFAULT_ACTOR = 'sre-demo'
 
 export default function App() {
@@ -50,7 +53,7 @@ export default function App() {
   // Re-fetch on a timer so an edit to config/slo.yaml shows up without a reload.
   const key = `${stage}:${datasetId}`
   useEffect(() => {
-    if (!datasetId || stage === INCIDENTS) return undefined
+    if (!datasetId || stage === INCIDENTS || stage === PLATFORM) return undefined
     let cancelled = false
     const load = () =>
       STAGE_LOADERS[stage](datasetId)
@@ -114,6 +117,7 @@ export default function App() {
           ) : (
             <AttributeView report={report} />
           ))}
+        {stage === PLATFORM && <PlatformDashboard />}
         {stage === INCIDENTS && (
           <IncidentsView
             datasetId={datasetId}
@@ -123,7 +127,7 @@ export default function App() {
             utcOffset={utcOffset}
           />
         )}
-        {report && stage !== INCIDENTS && (
+        {report && stage !== INCIDENTS && stage !== PLATFORM && (
           <p className="footnote">
             Data reading: {READING_LABELS[report.dataset.reading] ?? report.dataset.reading} · evaluated at{' '}
             {localTime(report.evaluated_at, report.display_utc_offset)} · edit <code>config/slo.yaml</code> and this
@@ -141,6 +145,7 @@ function ObservePage({ report }) {
     return (
       <>
         <CounterSlos dataset={report.dataset} utcOffset={report.display_utc_offset} />
+        <LiveTelemetry dataset={report.dataset} />
         <CounterData dataset={report.dataset} utcOffset={report.display_utc_offset} />
       </>
     )
@@ -165,5 +170,5 @@ function initialDatasetId(datasets) {
 
 function initialStage() {
   const requested = new URLSearchParams(window.location.search).get('stage')
-  return requested in STAGE_LOADERS || requested === INCIDENTS ? requested : 'observe'
+  return requested in STAGE_LOADERS || requested === INCIDENTS || requested === PLATFORM ? requested : 'observe'
 }
