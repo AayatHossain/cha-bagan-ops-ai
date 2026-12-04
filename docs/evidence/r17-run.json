@@ -1,0 +1,2335 @@
+{
+  "run_at": "2026-12-04T20:40:08+00:00",
+  "commit": "4cc1ad8",
+  "environment": {
+    "python": "3.13.7",
+    "system": "Windows-11-10.0.26200-SP0",
+    "nginx": "nginx version: nginx/1.27.2"
+  },
+  "database": "D:\\porashuna\\hackathon\\cha-bagan-ops-ai\\stack\\data\\serve\\r17-proof.db",
+  "balancer": {
+    "max_fails": 2,
+    "fail_timeout_seconds": 10,
+    "proxy_connect_timeout_seconds": 1
+  },
+  "operator": "sre-demo",
+  "datasets_tried": [
+    "corrected/A"
+  ],
+  "incident": {
+    "id": "INC-001",
+    "dataset_id": "corrected/A",
+    "action": "INC-001-P1-A2",
+    "step": "roll_back"
+  },
+  "steps": [
+    {
+      "at_seconds": 0.001,
+      "step": "start the worker, api-1, api-2 and nginx on a new database"
+    },
+    {
+      "at_seconds": 13.255,
+      "step": "INC-001 (corrected/A): cause confirmed, INC-001-P1-A2 (roll_back) approved by sre-demo"
+    },
+    {
+      "at_seconds": 15.256,
+      "step": "kill api-1 in the middle of INC-001"
+    },
+    {
+      "at_seconds": 15.633,
+      "step": "send INC-001-P1-A2 through the balancer with idempotency key r17-INC-001-INC-001-P1-A2-1796416782"
+    },
+    {
+      "at_seconds": 17.222,
+      "step": "the worker applied it; send the same key again through the balancer"
+    },
+    {
+      "at_seconds": 28.612,
+      "step": "start api-1 again"
+    },
+    {
+      "at_seconds": 40.158,
+      "step": "send the same key a third time, straight to api-1"
+    },
+    {
+      "at_seconds": 41.238,
+      "step": "stop the traffic"
+    }
+  ],
+  "killed_instance": "api-1",
+  "kill_sent_at_seconds": 15.257,
+  "killed_at_seconds": 15.612,
+  "readiness_through_balancer_after_kill": {
+    "status": 200,
+    "body": {
+      "status": "ready",
+      "instance": "api-2",
+      "problems": [],
+      "checks": [
+        {
+          "name": "database",
+          "state": "ok",
+          "detail": "read and written"
+        },
+        {
+          "name": "worker",
+          "state": "ok",
+          "detail": "heartbeat 1s ago, running as its own process"
+        },
+        {
+          "name": "action_queue",
+          "state": "ok",
+          "detail": "no action waiting"
+        },
+        {
+          "name": "model",
+          "state": "ok",
+          "detail": "the circuit breaker is closed"
+        }
+      ]
+    }
+  },
+  "failover": {
+    "requests_while_down": 87,
+    "requests_failed_while_down": 0,
+    "failed_requests": [],
+    "attempts_on_dead_instance": [
+      {
+        "at_seconds_after_kill": 0.021,
+        "path": "/api/incidents/INC-001/actions",
+        "upstreams": [
+          "127.0.0.1:8001",
+          "127.0.0.1:8002"
+        ],
+        "status": 200,
+        "seconds": 1.051
+      },
+      {
+        "at_seconds_after_kill": 0.326,
+        "path": "/api/incidents",
+        "upstreams": [
+          "127.0.0.1:8001",
+          "127.0.0.1:8002"
+        ],
+        "status": 200,
+        "seconds": 1.019
+      },
+      {
+        "at_seconds_after_kill": 12.391,
+        "path": "/api/incidents",
+        "upstreams": [
+          "127.0.0.1:8001",
+          "127.0.0.1:8002"
+        ],
+        "status": 200,
+        "seconds": 1.037
+      }
+    ],
+    "seconds_until_balancer_stopped_routing": 1.345,
+    "slowest_request_while_down_seconds": 1.051
+  },
+  "idempotency": {
+    "key": "r17-INC-001-INC-001-P1-A2-1796416782",
+    "first_submission": {
+      "replayed": false,
+      "outcome": null,
+      "status": "EXECUTING"
+    },
+    "execution": {
+      "step": "roll_back",
+      "outcome": "applied",
+      "before": {
+        "trafficPolicy.connectionPool.tcp.maxConnections": "20",
+        "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "10"
+      },
+      "after": {
+        "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+        "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+      },
+      "requested_by": "sre-demo",
+      "approved_by": "sre-demo"
+    },
+    "second_submission": {
+      "replayed": true,
+      "outcome": {
+        "outcome": "applied",
+        "before": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "20",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "10"
+        },
+        "after": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+        },
+        "detail": "Applied to the simulated cluster."
+      },
+      "status": "VERIFYING"
+    },
+    "after_two_submissions": {
+      "effects": 1,
+      "executed_records": 1,
+      "replayed_records": 1,
+      "records": [
+        {
+          "event_type": "status_changed",
+          "sequence": 11,
+          "actor": "sre-demo",
+          "at": "2026-12-04T20:39:43.868041+00:00"
+        },
+        {
+          "event_type": "action_executed",
+          "sequence": 12,
+          "actor": "auto-agent",
+          "at": "2026-12-04T20:39:43.992336+00:00"
+        },
+        {
+          "event_type": "action_replayed",
+          "sequence": 13,
+          "actor": "sre-demo",
+          "at": "2026-12-04T20:39:44.449762+00:00"
+        }
+      ]
+    },
+    "third_submission_straight_to_restarted_instance": {
+      "replayed": true,
+      "outcome": {
+        "outcome": "applied",
+        "before": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "20",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "10"
+        },
+        "after": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+        },
+        "detail": "Applied to the simulated cluster."
+      },
+      "status": "VERIFYING"
+    },
+    "after_three_submissions": {
+      "effects": 1,
+      "executed_records": 1,
+      "replayed_records": 2,
+      "records": [
+        {
+          "event_type": "status_changed",
+          "sequence": 11,
+          "actor": "sre-demo",
+          "at": "2026-12-04T20:39:43.868041+00:00"
+        },
+        {
+          "event_type": "action_executed",
+          "sequence": 12,
+          "actor": "auto-agent",
+          "at": "2026-12-04T20:39:43.992336+00:00"
+        },
+        {
+          "event_type": "action_replayed",
+          "sequence": 13,
+          "actor": "sre-demo",
+          "at": "2026-12-04T20:39:44.449762+00:00"
+        },
+        {
+          "event_type": "action_replayed",
+          "sequence": 15,
+          "actor": "sre-demo",
+          "at": "2026-12-04T20:40:07.354526+00:00"
+        }
+      ]
+    }
+  },
+  "rejoin": {
+    "restarted_at_seconds": 28.612,
+    "ready_at_seconds": 30.135,
+    "seconds_from_ready_to_first_request_served": 9.864,
+    "requests_served_after_rejoin": 4
+  },
+  "requests_through_balancer": 200,
+  "served_by": {
+    "api-2": 125,
+    "api-1": 13
+  },
+  "database_lock_errors": [],
+  "paid_model_calls": 0,
+  "samples": [
+    {
+      "path": "/api/accounts",
+      "method": "GET",
+      "started": 12.108,
+      "ended": 12.127,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/datasets",
+      "method": "GET",
+      "started": 12.127,
+      "ended": 12.141,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/replays",
+      "method": "POST",
+      "started": 12.141,
+      "ended": 13.051,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 13.051,
+      "ended": 13.095,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001/attribution",
+      "method": "POST",
+      "started": 13.095,
+      "ended": 13.152,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001/plans",
+      "method": "POST",
+      "started": 13.152,
+      "ended": 13.229,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001/approvals",
+      "method": "POST",
+      "started": 13.23,
+      "ended": 13.255,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 13.256,
+      "ended": 13.27,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 13.37,
+      "ended": 13.39,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 13.491,
+      "ended": 13.548,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 13.65,
+      "ended": 13.666,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 13.774,
+      "ended": 13.795,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 13.91,
+      "ended": 13.962,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 14.071,
+      "ended": 14.089,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 14.204,
+      "ended": 14.24,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 14.354,
+      "ended": 14.436,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 14.539,
+      "ended": 14.555,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 14.661,
+      "ended": 14.678,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 14.778,
+      "ended": 14.852,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 14.956,
+      "ended": 14.976,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 15.078,
+      "ended": 15.098,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 15.208,
+      "ended": 15.281,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 15.388,
+      "ended": 15.406,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 15.52,
+      "ended": 15.541,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/ready",
+      "method": "GET",
+      "started": 15.612,
+      "ended": 15.633,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 15.652,
+      "ended": 15.715,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 15.817,
+      "ended": 15.838,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001/actions",
+      "method": "POST",
+      "started": 15.633,
+      "ended": 16.684,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001",
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 16.684,
+      "ended": 16.734,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 15.938,
+      "ended": 16.957,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001",
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 17.034,
+      "ended": 17.222,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 17.07,
+      "ended": 17.225,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001/actions",
+      "method": "POST",
+      "started": 17.222,
+      "ended": 17.267,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 17.268,
+      "ended": 17.325,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 17.337,
+      "ended": 17.354,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 17.455,
+      "ended": 17.488,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 17.589,
+      "ended": 17.64,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 17.754,
+      "ended": 17.771,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 17.872,
+      "ended": 17.893,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 18.005,
+      "ended": 18.05,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 18.155,
+      "ended": 18.158,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 18.272,
+      "ended": 18.295,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 18.406,
+      "ended": 18.453,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 18.555,
+      "ended": 18.572,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 18.685,
+      "ended": 18.722,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 18.836,
+      "ended": 18.878,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 18.979,
+      "ended": 19.005,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 19.104,
+      "ended": 19.141,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 19.254,
+      "ended": 19.306,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 19.419,
+      "ended": 19.435,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 19.54,
+      "ended": 19.573,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 19.676,
+      "ended": 19.732,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 19.831,
+      "ended": 19.832,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 19.94,
+      "ended": 19.976,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 20.078,
+      "ended": 20.135,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 20.237,
+      "ended": 20.255,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 20.356,
+      "ended": 20.382,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 20.495,
+      "ended": 20.581,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 20.686,
+      "ended": 20.708,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 20.822,
+      "ended": 20.844,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 20.955,
+      "ended": 21.0,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 21.104,
+      "ended": 21.121,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 21.222,
+      "ended": 21.259,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 21.37,
+      "ended": 21.435,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 21.536,
+      "ended": 21.537,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 21.638,
+      "ended": 21.657,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 21.755,
+      "ended": 21.803,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 21.903,
+      "ended": 21.921,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 22.021,
+      "ended": 22.039,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 22.155,
+      "ended": 22.199,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 22.307,
+      "ended": 22.321,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 22.422,
+      "ended": 22.44,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 22.553,
+      "ended": 22.644,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 22.754,
+      "ended": 22.777,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 22.878,
+      "ended": 22.892,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 23.003,
+      "ended": 23.062,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 23.167,
+      "ended": 23.187,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 23.287,
+      "ended": 23.305,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 23.421,
+      "ended": 23.463,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 23.568,
+      "ended": 23.584,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 23.687,
+      "ended": 23.705,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 23.82,
+      "ended": 23.864,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 23.971,
+      "ended": 23.972,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 24.081,
+      "ended": 24.107,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 24.217,
+      "ended": 24.275,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 24.386,
+      "ended": 24.404,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 24.503,
+      "ended": 24.523,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 24.637,
+      "ended": 24.694,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 24.798,
+      "ended": 24.8,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 24.911,
+      "ended": 24.916,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 25.024,
+      "ended": 25.094,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 25.205,
+      "ended": 25.223,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 25.334,
+      "ended": 25.359,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 25.471,
+      "ended": 25.579,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 25.692,
+      "ended": 25.706,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 25.806,
+      "ended": 25.826,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 25.933,
+      "ended": 26.034,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 26.137,
+      "ended": 26.139,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 26.244,
+      "ended": 26.274,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 26.386,
+      "ended": 26.47,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 26.571,
+      "ended": 26.589,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 26.704,
+      "ended": 26.708,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 26.82,
+      "ended": 26.886,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 26.987,
+      "ended": 27.005,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 27.105,
+      "ended": 27.124,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 27.238,
+      "ended": 27.31,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 27.42,
+      "ended": 27.44,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 27.554,
+      "ended": 27.578,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 27.692,
+      "ended": 27.767,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 27.87,
+      "ended": 27.889,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 28.003,
+      "ended": 29.04,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001",
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 29.143,
+      "ended": 29.21,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 29.321,
+      "ended": 29.322,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 29.436,
+      "ended": 29.472,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 29.571,
+      "ended": 29.627,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 29.74,
+      "ended": 29.757,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 29.859,
+      "ended": 29.878,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 29.992,
+      "ended": 30.064,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 30.172,
+      "ended": 30.173,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 30.275,
+      "ended": 30.31,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 30.411,
+      "ended": 30.463,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 30.574,
+      "ended": 30.591,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 30.703,
+      "ended": 30.743,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 30.853,
+      "ended": 30.903,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 31.004,
+      "ended": 31.024,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 31.121,
+      "ended": 31.158,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 31.268,
+      "ended": 31.301,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 31.403,
+      "ended": 31.406,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 31.521,
+      "ended": 31.54,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 31.644,
+      "ended": 31.691,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 31.792,
+      "ended": 31.794,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 31.908,
+      "ended": 31.934,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 32.039,
+      "ended": 32.103,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 32.217,
+      "ended": 32.218,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 32.319,
+      "ended": 32.338,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 32.438,
+      "ended": 32.474,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 32.587,
+      "ended": 32.588,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 32.701,
+      "ended": 32.72,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 32.822,
+      "ended": 32.893,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 33.002,
+      "ended": 33.016,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 33.121,
+      "ended": 33.143,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 33.254,
+      "ended": 33.318,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 33.42,
+      "ended": 33.421,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 33.521,
+      "ended": 33.54,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 33.653,
+      "ended": 33.709,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 33.82,
+      "ended": 33.839,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 33.955,
+      "ended": 33.974,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 34.086,
+      "ended": 34.128,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 34.236,
+      "ended": 34.255,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 34.37,
+      "ended": 34.375,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 34.487,
+      "ended": 34.55,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 34.654,
+      "ended": 34.673,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 34.776,
+      "ended": 34.792,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 34.894,
+      "ended": 34.968,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 35.071,
+      "ended": 35.072,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 35.172,
+      "ended": 35.191,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 35.304,
+      "ended": 35.374,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 35.488,
+      "ended": 35.505,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 35.619,
+      "ended": 35.642,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 35.742,
+      "ended": 35.804,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 35.918,
+      "ended": 35.938,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 36.038,
+      "ended": 36.058,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 36.155,
+      "ended": 36.216,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 36.317,
+      "ended": 36.343,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 36.447,
+      "ended": 36.476,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 36.591,
+      "ended": 36.662,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 36.755,
+      "ended": 36.772,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 36.873,
+      "ended": 36.908,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 37.005,
+      "ended": 37.062,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 37.166,
+      "ended": 37.168,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 37.283,
+      "ended": 37.328,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 37.438,
+      "ended": 37.509,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 37.604,
+      "ended": 37.621,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 37.736,
+      "ended": 37.755,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 37.869,
+      "ended": 37.936,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 38.052,
+      "ended": 38.072,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 38.187,
+      "ended": 38.223,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 38.322,
+      "ended": 38.377,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 38.485,
+      "ended": 38.503,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 38.617,
+      "ended": 38.641,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 38.739,
+      "ended": 38.782,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 38.886,
+      "ended": 38.906,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 39.02,
+      "ended": 39.036,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 39.136,
+      "ended": 39.198,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 39.304,
+      "ended": 39.323,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 39.437,
+      "ended": 39.474,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 39.587,
+      "ended": 39.63,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 39.738,
+      "ended": 39.74,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 39.84,
+      "ended": 39.858,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 39.958,
+      "ended": 39.999,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 40.094,
+      "ended": 40.111,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 40.176,
+      "ended": 40.212,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 40.223,
+      "ended": 40.25,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 40.354,
+      "ended": 40.416,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 40.522,
+      "ended": 40.539,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 40.642,
+      "ended": 40.66,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 40.762,
+      "ended": 40.828,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    },
+    {
+      "path": "/",
+      "method": "GET",
+      "started": 40.937,
+      "ended": 40.955,
+      "status": 200,
+      "upstreams": [],
+      "error": null
+    },
+    {
+      "path": "/api/incidents",
+      "method": "GET",
+      "started": 41.055,
+      "ended": 41.078,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8001"
+      ],
+      "error": null
+    },
+    {
+      "path": "/api/incidents/INC-001",
+      "method": "GET",
+      "started": 41.171,
+      "ended": 41.237,
+      "status": 200,
+      "upstreams": [
+        "127.0.0.1:8002"
+      ],
+      "error": null
+    }
+  ]
+}

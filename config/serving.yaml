@@ -1,0 +1,8 @@
+# Serving the API as several instances behind a load balancer (statement R17).
+# GET /api/ready reads this file on every call, so an edit takes effect at once.
+# The balancer's own settings (ports, max_fails, fail_timeout) are in stack/lb/nginx.conf.
+
+readiness:
+  worker_heartbeat_max_age_seconds: 15        # the worker writes a heartbeat about once a second
+  oldest_waiting_action_max_age_seconds: 120  # an action queued longer than this means the queue is stuck
+  database_timeout_seconds: 2                 # how long the database check waits for the write lock

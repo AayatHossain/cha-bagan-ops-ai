@@ -43,6 +43,10 @@ class BreakerReasoning:
         self._inner = inner
         self._breaker = breaker
 
+    def refusal(self) -> str | None:
+        """Why the model is not called now, or None: the readiness check reports it (R17)."""
+        return self._breaker.refusal()
+
     def propose_attribution(self, packet: EvidencePacket) -> ReasoningResult:
         why = self._breaker.refusal()
         if why:
