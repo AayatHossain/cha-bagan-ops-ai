@@ -18,7 +18,9 @@ This version covers the first two stages:
 - Reports the traffic it leaves out: **canary health**, **shed rate** and **retry load**, checked against the mesh's own counters.
 - Lists the services that have no user-visible indicator, with their internal metrics.
 - Calculates the **burn rate** over a long and a short window, for each tier of the alert ladder.
-- Reads every number (objective, exclusions, ladder) from [config/slo.yaml](config/slo.yaml).
+- Calculates the same error rate a **second way, from the metric counters alone** (the edge counters split by
+  their `rollout` and `status` labels, and the mesh's retry counters), and shows both results side by side with any difference flagged.
+- Reads every number (objective, exclusions, ladder, counter names) from [config/slo.yaml](config/slo.yaml).
 
 **Attribute**
 

@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 
 from chabagan.core.burn_rate import TierResult, WindowBurn
 from chabagan.core.excluded_traffic import CounterCheck, ExcludedTraffic
+from chabagan.core.metric_indicator import MetricPath
 from chabagan.core.model import Dataset, MetricSeries
 from chabagan.core.observe import ObserveReport, ServiceObservation, UnmeasuredService
 from chabagan.core.slo_config import SloConfig
@@ -36,7 +37,13 @@ def config_to_json(config: SloConfig) -> dict:
             for slo in config.services
         ],
         "exclusions": [
-            {"id": rule.id, "enabled": rule.enabled, "match": rule.describe()} for rule in config.exclusions
+            {
+                "id": rule.id,
+                "enabled": rule.enabled,
+                "match": rule.describe(),
+                "counters": rule.counters.describe() if rule.counters else None,
+            }
+            for rule in config.exclusions
         ],
         "burn_rate_ladder": [
             {
@@ -110,6 +117,35 @@ def _service(observation: ServiceObservation) -> dict:
             "action": fired[0].tier.action if fired else None,
             "tiers": [_tier(result) for result in observation.tiers],
         },
+        "metric_path": _metric_path(observation.metric_path),
+    }
+
+
+def _metric_path(path: MetricPath | None) -> dict | None:
+    """The indicator read from the counters alone, figure by figure beside the request rows."""
+    if path is None:
+        return None
+    indicator = path.indicator
+    return {
+        "agrees": path.agrees,
+        "user_visible_total": indicator.user_visible_total,
+        "user_visible_errors": indicator.user_visible_errors,
+        "user_visible_error_rate": indicator.error_rate,
+        "figures": [
+            {
+                "name": figure.name,
+                "from_requests": figure.from_requests,
+                "from_counters": figure.from_counters,
+                "series_ids": list(figure.series_ids),
+                "agrees": figure.agrees,
+            }
+            for figure in path.figures
+        ],
+        "rules": [
+            {"id": reading.rule.id, "counters": reading.rule.counters.describe() if reading.rule.counters else None}
+            for reading in path.rules
+        ],
+        "notes": list(path.notes),
     }
 
 

@@ -12,16 +12,34 @@ services:
 
 # A request matching an enabled rule is not user-visible and is left out of
 # the indicator. The platform reports what each rule removed.
+#   match     the rule on the request rows
+#   counters  the same rule on the labelled counters (the metric path below):
+#             either a label on the edge counters, or attempts the edge never
+#             counted, read from a counter of their own
 exclusions:
   - id: canary-route
     enabled: true
     match: { is_canary: true }
+    counters: { label: { rollout: canary } }
   - id: mesh-local-rate-limit
     enabled: true
     match: { mesh_rejected: true }
+    counters: { label: { status: "429" } }
   - id: retried-attempt
     enabled: true
     match: { attempt_number_gt: 1 }
+    counters:
+      extra_attempts: envoy_cluster_upstream_rq_retry
+      extra_successes: envoy_cluster_upstream_rq_retry_success
+
+# The metric path (Appendix A.3): the same indicator read from the counters
+# alone, never from the request rows. Both results are shown side by side.
+metric_path:
+  requests_counter: http_requests_total
+  errors_counter: http_requests_errors_total
+  service_label: service         # names the service the edge counted
+  measured_at_label: source      # names where it was counted (measured_at above)
+  workload_label: workload       # names the calling workload on the mesh's own counters
 
 # Multi-window ladder (statement Section 5). A tier fires only when its long
 # and its short window both burn at or above the factor.

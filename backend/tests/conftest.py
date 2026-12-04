@@ -26,12 +26,21 @@ exclusions:
   - id: canary-route
     enabled: true
     match: { is_canary: true }
+    counters: { label: { rollout: canary } }
   - id: mesh-local-rate-limit
     enabled: true
     match: { mesh_rejected: true }
+    counters: { label: { status: "429" } }
   - id: retried-attempt
     enabled: true
     match: { attempt_number_gt: 1 }
+    counters: { extra_attempts: envoy_cluster_upstream_rq_retry, extra_successes: envoy_cluster_upstream_rq_retry_success }
+metric_path:
+  requests_counter: http_requests_total
+  errors_counter: http_requests_errors_total
+  service_label: service
+  measured_at_label: source
+  workload_label: workload
 burn_rate_ladder:
   - { tier: 1, long: 1h, short: 5m,  factor: 14.4, action: page }
   - { tier: 2, long: 6h, short: 30m, factor: 6,    action: page }

@@ -9,10 +9,10 @@ from pathlib import Path
 import yaml
 
 from chabagan.core.errors import ConfigError
-from chabagan.core.exclusions import Condition, ExclusionRule
-from chabagan.core.slo_config import BurnTier, ServiceSlo, SloConfig
+from chabagan.core.exclusions import Condition, CounterMatch, ExclusionRule
+from chabagan.core.slo_config import BurnTier, MetricPathConfig, ServiceSlo, SloConfig
 
-_TOP_LEVEL_KEYS = {"services", "exclusions", "burn_rate_ladder", "missing_history", "timezone"}
+_TOP_LEVEL_KEYS = {"services", "exclusions", "burn_rate_ladder", "missing_history", "timezone", "metric_path"}
 _DURATION = re.compile(r"^(\d+)([mhd])$")
 _DURATION_UNITS = {"m": "minutes", "h": "hours", "d": "days"}
 _GREATER_THAN = "_gt"
@@ -40,6 +40,7 @@ def load_slo_config(path: Path) -> SloConfig:
             ),
             missing_history=raw["missing_history"],
             display_utc_offset=raw["timezone"]["display"],
+            metric_path=_metric_path(raw["metric_path"]) if raw.get("metric_path") else None,
         )
     except KeyError as missing:
         raise ConfigError(f"missing configuration value: {missing}") from missing
@@ -62,6 +63,30 @@ def _exclusion(item: dict) -> ExclusionRule:
         id=item["id"],
         enabled=_boolean(item.get("enabled", True), f"{item['id']}.enabled"),
         conditions=tuple(_condition(key, value) for key, value in item["match"].items()),
+        counters=_counters(item["counters"]) if item.get("counters") else None,
+    )
+
+
+def _counters(values: dict) -> CounterMatch:
+    """How an exclusion rule shows up in the labelled counters."""
+    unknown = set(values) - {"label", "extra_attempts", "extra_successes"}
+    if unknown:
+        raise ConfigError(f"unknown key(s) under counters: {', '.join(sorted(unknown))}")
+    labels = values.get("label") or {}
+    return CounterMatch(
+        labels=tuple((str(name), str(value)) for name, value in labels.items()),
+        extra_attempts=values.get("extra_attempts"),
+        extra_successes=values.get("extra_successes"),
+    )
+
+
+def _metric_path(values: dict) -> MetricPathConfig:
+    return MetricPathConfig(
+        requests_counter=values["requests_counter"],
+        errors_counter=values["errors_counter"],
+        service_label=values["service_label"],
+        measured_at_label=values["measured_at_label"],
+        workload_label=values["workload_label"],
     )
 
 

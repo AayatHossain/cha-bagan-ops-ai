@@ -60,12 +60,24 @@ class BurnTier:
 
 
 @dataclass(frozen=True)
+class MetricPathConfig:
+    """Where the indicator is read on the metric path: the edge's labelled counters (Appendix A.3)."""
+
+    requests_counter: str  # every user request the edge counted
+    errors_counter: str  # the failed ones
+    service_label: str  # the label naming the service the edge counted
+    measured_at_label: str  # the label naming where it was counted
+    workload_label: str  # the label naming the calling workload on the mesh's own counters
+
+
+@dataclass(frozen=True)
 class SloConfig:
     services: tuple[ServiceSlo, ...]
     exclusions: tuple[ExclusionRule, ...]
     burn_rate_ladder: tuple[BurnTier, ...]
     missing_history: str
     display_utc_offset: str  # timestamps are stored in UTC and shown in this offset
+    metric_path: MetricPathConfig | None = None  # None: only the request rows are read
 
     def __post_init__(self):
         if not self.services:

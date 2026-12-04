@@ -2,6 +2,7 @@ import BurnLadder from './BurnLadder.jsx'
 import ExcludedTraffic from './ExcludedTraffic.jsx'
 import ExclusionsTable from './ExclusionsTable.jsx'
 import Hero from './Hero.jsx'
+import MetricPath from './MetricPath.jsx'
 import StatTiles from './StatTiles.jsx'
 import Status from './Status.jsx'
 
@@ -13,6 +14,7 @@ export default function ServiceView({ service, missingHistory }) {
       <Hero service={service} missingHistory={missingHistory} />
       <StatTiles service={service} />
       <ExclusionsTable indicator={service.indicator} />
+      <MetricPath path={service.metric_path} />
       <ExcludedTraffic traffic={service.excluded_traffic} allowedErrorRate={service.error_budget.allowed_error_rate} />
       <BurnLadder burn={service.burn} missingHistory={missingHistory} />
     </section>

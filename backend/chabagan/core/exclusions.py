@@ -9,7 +9,7 @@ from dataclasses import dataclass, fields
 from chabagan.core.errors import ConfigError
 from chabagan.core.model import RequestObservation
 
-_FIELD_TYPES = {field.name: field.type for field in fields(RequestObservation)}
+_FIELD_TYPES = {item.name: item.type for item in fields(RequestObservation)}
 
 # operator name -> (symbol used when describing the rule, comparison)
 _OPERATORS = {
@@ -64,12 +64,38 @@ def _has_type(value: object, expected: type) -> bool:
 
 
 @dataclass(frozen=True)
+class CounterMatch:
+    """How a rule's requests show up in the labelled counters (the metric path, Appendix A.3).
+
+    Either the edge counters carry a label for them (rollout="canary",
+    status="429"), or they are attempts the edge never counted, read from a
+    counter of their own (the mesh's retries).
+    """
+
+    labels: tuple[tuple[str, str], ...] = ()  # (label, value) pairs
+    extra_attempts: str | None = None  # counter of attempts the edge did not count
+    extra_successes: str | None = None  # counter of those attempts that succeeded
+
+    def __post_init__(self):
+        if bool(self.labels) == bool(self.extra_attempts):
+            raise ConfigError("an exclusion's counters need either 'label' or 'extra_attempts', not both")
+        if self.extra_successes and not self.extra_attempts:
+            raise ConfigError("'extra_successes' needs 'extra_attempts'")
+
+    def describe(self) -> str:
+        if self.labels:
+            return " and ".join(f'{name}="{value}"' for name, value in self.labels)
+        return f"attempts counted by {self.extra_attempts}"
+
+
+@dataclass(frozen=True)
 class ExclusionRule:
     """A request matching every condition is left out of the indicator."""
 
     id: str
     enabled: bool
     conditions: tuple[Condition, ...]
+    counters: CounterMatch | None = None  # the same rule on the metric path; None: not mapped
 
     def __post_init__(self):
         if not self.conditions:

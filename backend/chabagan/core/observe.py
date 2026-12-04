@@ -19,6 +19,7 @@ from chabagan.core.excluded_traffic import (
     summarise_excluded_traffic,
 )
 from chabagan.core.indicator import Indicator, compute_indicator, user_visible
+from chabagan.core.metric_indicator import MetricPath, read_metric_path
 from chabagan.core.model import Dataset, MetricSeries
 from chabagan.core.ports import MetricsQuery
 from chabagan.core.slo_config import ServiceSlo, SloConfig
@@ -33,6 +34,7 @@ class ServiceObservation:
     budget: ErrorBudget
     burn_rate: float  # over all stored data inside the budget window
     tiers: tuple[TierResult, ...]
+    metric_path: MetricPath | None  # the same indicator from the counters alone; None when none name the service
 
     @property
     def has_data(self) -> bool:
@@ -125,6 +127,11 @@ def _observe_service(
             evaluated_at=evaluated_at,
             data_start=data_start,
             missing_history=config.missing_history,
+        ),
+        metric_path=(
+            read_metric_path(slo, config.exclusions, config.metric_path, metric_series, indicator)
+            if config.metric_path
+            else None
         ),
     )
 
