@@ -3,12 +3,15 @@ from datetime import datetime, timezone
 
 from chabagan.adapters.roles_config import load_roles
 from chabagan.adapters.safety_config import load_safety_config
+from chabagan.adapters.simulated_cluster import SimulatedCluster
 from chabagan.adapters.sqlite_audit import SqliteAuditStore
 from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
 from chabagan.adapters.sqlite_notifier import SqliteNotifier
 from chabagan.adapters.sqlite_store import SqliteMetricsStore
 from chabagan.core.attribution.rule_reasoner import RuleReasoner
+from chabagan.core.incidents.cause_review import CauseReview
 from chabagan.core.incidents.service import IncidentService, Settings, Telemetry
+from chabagan.core.remediation.service import RemediationService
 from chabagan.settings import shipped_config
 
 from fakes import FixedClock
@@ -40,3 +43,33 @@ def opened(service: IncidentService, scenario: str) -> str:
     (decision,) = service.replay(f"corrected/{scenario}", SRE)
     assert decision.opened
     return decision.incident_id
+
+
+def remediation_service(incidents: IncidentService, database_path) -> RemediationService:
+    """Steps 12 and 13 over the same database: the simulated cluster and the outbox in SQLite."""
+    cluster = SimulatedCluster(database_path)
+    return RemediationService(incidents, cluster=cluster, aftermath=cluster, outbox=SqliteAuditStore(database_path))
+
+
+def confirm_cause(service: IncidentService, incident_id: str, actor: str = SRE) -> None:
+    """The operator confirms the platform's proposed cause, as on the page."""
+    cause = service.incident(incident_id).cause
+    field = cause["fields"][0]
+    service.review_cause(
+        incident_id,
+        CauseReview(
+            actor=actor, object_kind=cause["object_kind"], object_name=cause["object_name"], field=field["field"],
+            previous_value=field["previous_value"], current_value=field["current_value"], change_event=cause["change_event"],
+        ),
+    )
+
+
+def planned(service: IncidentService, scenario: str):
+    """Replay, confirm the cause and plan the fix. Returns the incident with its plan."""
+    incident_id = opened(service, scenario)
+    confirm_cause(service, incident_id)
+    return service.propose_plan(incident_id, SRE)
+
+
+def plan_action(incident, step: str) -> dict:
+    return next(action for action in incident.plan["actions"] if action["step"] == step)

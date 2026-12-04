@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { postIncident } from '../api.js'
+import ActionRuns from './ActionRuns.jsx'
 import Status from './Status.jsx'
 
 const OUTCOME_KINDS = { allowed: 'good', approved: 'good', held: 'review', refused: 'critical', rejected: 'critical' }
@@ -113,6 +114,7 @@ function PlanAction({ incident, action, busy, onSend }) {
           {incident.action_states[action.id].reason ? `: ${incident.action_states[action.id].reason}` : ''}
         </p>
       )}
+      <ActionRuns incident={incident} action={action} state={state} busy={busy} onSend={onSend} />
       {pending && (
         <div className="actions">
           <button className="button" disabled={busy} onClick={() => onSend('approvals', { decision: 'approve', action_id: action.id })}>

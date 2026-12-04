@@ -52,6 +52,7 @@ from chabagan.core.planning.guards import GateContext, GateDecision, run_gate
 from chabagan.core.planning.ladder import Plan
 from chabagan.core.planning.plan_builder import PlanInput, build_plan
 from chabagan.core.planning.safety_config import SafetyConfig
+from chabagan.core.remediation.outbox import OutboxEntry
 from chabagan.core.ports import AuditStore, ChangeEvent, Clock, LogQuery, MetricsQuery, Notification, Reasoning, TraceQuery
 from chabagan.core.roles import (
     APPROVE_ACTION,
@@ -172,7 +173,7 @@ class IncidentService:
             review_rules.record_decline(draft, incident, review, account)
         elif review.decision == RETRY:
             review_rules.record_retry_request(draft, review, account)
-            self._attribute_again(draft, incident, roles.platform)
+            self.attribute_again(draft, incident, roles.platform)
         cause_state = rebuild([*incident.events, *draft.events]).cause_state
         reassess_after_cause(draft, incident, has_cause(cause_state), self.settings.slo().burn_rate_ladder, roles.platform)
         self.commit(draft)
@@ -253,9 +254,9 @@ class IncidentService:
     def draft_for(self, incident: Incident) -> Draft:
         return Draft(incident.id, incident.status, self.clock.now(), len(incident.events))
 
-    def commit(self, draft: Draft) -> None:
-        """Write the events, then tell the listeners. Nothing is told if the write is refused."""
-        written = self.audit.append(draft.events, draft.existing_events)
+    def commit(self, draft: Draft, outbox: Sequence[OutboxEntry] = ()) -> None:
+        """Write the events (and any outbox entries, in the same transaction), then tell the listeners."""
+        written = self.audit.append(draft.events, draft.existing_events, outbox)
         for listener in self.listeners:
             listener.on_events(written)
 
@@ -311,7 +312,8 @@ class IncidentService:
         )
         return report, attribution
 
-    def _attribute_again(self, draft: Draft, incident: Incident, platform: Account) -> None:
+    def attribute_again(self, draft: Draft, incident: Incident, platform: Account) -> None:
+        """Run Observe and Attribute again for an incident and record the platform's new reading."""
         report, attribution = self._analyse(self._dataset(incident.dataset_id))
         observation = next(item for item in report.services if item.slo.service == incident.service)
         found = next((item for item in attribution.services if item.service == incident.service), None)

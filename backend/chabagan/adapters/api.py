@@ -2,13 +2,14 @@
 
 Run it with:  uvicorn chabagan.adapters.api:app --port 8000
 """
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
-from chabagan.adapters.agent_config import AgentConfig, load_agent_config
 from chabagan.adapters.api_json import config_to_json, dataset_to_json, report_to_json
 from chabagan.adapters.attribution_json import attribution_to_json, observations_to_json, revision_to_json
 from chabagan.adapters.incident_json import (
@@ -18,26 +19,17 @@ from chabagan.adapters.incident_json import (
     incident_to_json,
     roles_to_json,
 )
-from chabagan.adapters.reasoner_factory import build_reasoner
-from chabagan.adapters.roles_config import load_roles
-from chabagan.adapters.safety_config import load_safety_config
-from chabagan.adapters.sqlite_audit import SqliteAuditStore
-from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
-from chabagan.adapters.sqlite_notifier import SqliteNotifier
-from chabagan.adapters.sqlite_store import SqliteMetricsStore
-from chabagan.adapters.system_clock import SystemClock
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
 from chabagan.core.errors import ConfigError
 from chabagan.core.incidents import errors as refusals
 from chabagan.core.incidents.cause_review import ATTRIBUTE, DECLINE, CauseReview
-from chabagan.core.incidents.service import IncidentService
-from chabagan.core.incidents.service import Settings as CommandSettings
-from chabagan.core.incidents.service import Telemetry
 from chabagan.core.model import Dataset
 from chabagan.core.observe import observe
-from chabagan.core.ports import Reasoning
-from chabagan.settings import Settings, shipped_config
+from chabagan.core.remediation.service import ActionRequest
+from chabagan.settings import Settings
+from chabagan.wiring import build_platform
+from chabagan.worker import start_in_background
 
 # How each kind of refusal is answered (statement Section 12). The three 409s differ by code.
 REFUSAL_ANSWERS = [
@@ -49,6 +41,9 @@ REFUSAL_ANSWERS = [
     (refusals.CauseNotConfirmed, 409, "CAUSE_NOT_CONFIRMED"),
     (refusals.ActionNotPending, 409, "ACTION_NOT_PENDING"),
     (refusals.RefusedByGuard, 409, "REFUSED_BY_GUARD"),
+    (refusals.ApprovalRequired, 409, "APPROVAL_REQUIRED"),
+    (refusals.RecentHumanChange, 409, "RECENT_HUMAN_CHANGE"),
+    (refusals.VerificationRequired, 409, "VERIFICATION_REQUIRED"),
 ]
 
 
@@ -104,6 +99,17 @@ class ApprovalRequest(BaseModel):
     reason: str | None = None
 
 
+class ActionBody(BaseModel):
+    """POST /incidents/{id}/actions, as in the Section 12 worked request."""
+
+    actor: str
+    plan_id: str
+    action_id: str
+    idempotency_key: str
+    action: str | None = None
+    target: str | None = None
+
+
 class ApiError(Exception):
     """A failure the caller can act on, sent in the statement's error shape (Section 12)."""
 
@@ -114,34 +120,22 @@ class ApiError(Exception):
 
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or Settings.from_env()
-    store = SqliteMetricsStore(settings.database_path)
-    evidence = SqliteEvidenceStore(settings.database_path)
-    reasoners: dict[AgentConfig, Reasoning] = {}
-    notifier = SqliteNotifier(settings.database_path)
-    app = FastAPI(title="CHA-BAGAN OPS AI")
+    platform = build_platform(settings)
+    store, evidence, notifier = platform.store, platform.evidence, platform.notifier
+    incidents, remediation = platform.incidents, platform.remediation
+    configured_reasoner = platform.reasoner
 
-    def configured_reasoner() -> Reasoning:
-        """config/agent.yaml is read on every call; one reasoner is kept per distinct setting."""
-        config = load_agent_config(settings.agent_config_path)
-        if config not in reasoners:
-            reasoners[config] = build_reasoner(config, settings)
-        return reasoners[config]
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        stop = start_in_background(platform) if settings.inline_worker else None
+        yield
+        if stop is not None:
+            stop.set()
+
+    app = FastAPI(title="CHA-BAGAN OPS AI", lifespan=lifespan)
 
     def roles():
-        return load_roles(settings.roles_config_path or shipped_config("roles.yaml"))
-
-    incidents = IncidentService(
-        telemetry=Telemetry(metrics=store, logs=evidence, traces=evidence, changes=evidence),
-        audit=SqliteAuditStore(settings.database_path),
-        clock=SystemClock(),
-        listeners=[notifier],
-        settings=CommandSettings(
-            slo=lambda: load_slo_config(settings.slo_config_path),
-            roles=roles,
-            reasoning=configured_reasoner,
-            safety=lambda: load_safety_config(settings.safety_config_path or shipped_config("safety.yaml")),
-        ),
-    )
+        return incidents.settings.roles()
 
     def stored_dataset(dataset_id: str) -> Dataset:
         found = store.get_dataset(dataset_id)
@@ -281,6 +275,36 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def resume(incident_id: str, body: ActorRequest):
         """A human takes ownership of an escalated incident."""
         return incident_to_json(incidents.resume(incident_id, body.actor, body.reason))
+
+    @app.post("/api/incidents/{incident_id}/actions")
+    def run_action(incident_id: str, body: ActionBody):
+        """Queue an allowed or approved action. The same idempotency key again applies nothing and returns the first outcome."""
+        answer = remediation.request_action(incident_id, ActionRequest(**body.model_dump()))
+        return {
+            "idempotency_key": answer.idempotency_key,
+            "replayed": answer.replayed,
+            "outcome": answer.outcome,
+            "incident": incident_to_json(answer.incident),
+        }
+
+    @app.post("/api/incidents/{incident_id}/verification")
+    def verify(incident_id: str, body: ActorRequest):
+        """Measure the window after the action again; record the recovery, or send the incident back to planning."""
+        return incident_to_json(remediation.verify(incident_id, body.actor))
+
+    @app.post("/api/incidents/{incident_id}/closure")
+    def close(incident_id: str, body: ActorRequest):
+        """A person closes the incident, only after a recorded recovery. A refused closure is recorded."""
+        return incident_to_json(remediation.close(incident_id, body.actor, body.reason))
+
+    @app.post("/api/incidents/{incident_id}/reopen")
+    def reopen(incident_id: str, body: ActorRequest):
+        return incident_to_json(remediation.reopen(incident_id, body.actor, body.reason))
+
+    @app.get("/api/health")
+    def health():
+        """The platform's own state. It reads only the platform's database, so it answers while a monitored service is down."""
+        return {"status": "ok", "database": "ok", "queue": platform.audit.queue_state(), "inline_worker": settings.inline_worker}
 
     @app.get("/api/history/{entity_id}")
     def get_history(entity_id: str):

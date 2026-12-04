@@ -20,6 +20,7 @@ from chabagan.core.planning.ladder import (
     Action,
     FieldEdit,
     Plan,
+    subset_weight_field,
 )
 from chabagan.core.planning.safety_config import SafetyConfig
 
@@ -103,7 +104,7 @@ def _fall_back(given: PlanInput) -> Action | None:
         why=f"Every request on the {route.subset} subset fails; the stable subset is healthy.",
         target=route.route,
         repository=_repository(given.changes, route.route),
-        edits=(FieldEdit(f"weight of subset {route.subset}", f"{route.weight_percent:g}", "0"),),
+        edits=(FieldEdit(subset_weight_field(route.subset), f"{route.weight_percent:g}", "0"),),
         idempotency=IDEMPOTENT,
         reversible=True,
         reversibility=f"Set the {route.subset} weight back to {route.weight_percent:g}.",

@@ -63,3 +63,15 @@ class ActionNotPending(CommandRefused):
 
 class RefusedByGuard(CommandRefused):
     """A guard refused the action outright; an approval cannot override it."""
+
+
+class ApprovalRequired(CommandRefused):
+    """The action waits for a person's approval that has not been given."""
+
+
+class RecentHumanChange(CommandRefused):
+    """The target was changed by a person too recently for the platform to act without approval."""
+
+
+class VerificationRequired(CommandRefused):
+    """An incident closes only after a recorded verification that the indicator recovered."""

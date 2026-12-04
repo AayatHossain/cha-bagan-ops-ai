@@ -31,6 +31,11 @@ NON_IDEMPOTENT = "non-idempotent"
 IRREVERSIBLE = "irreversible"
 
 
+def subset_weight_field(subset: str) -> str:
+    """The field a fall-back edits on a canary route; the recovery check reads the same name."""
+    return f"weight of subset {subset}"
+
+
 @dataclass(frozen=True)
 class FieldEdit:
     field: str

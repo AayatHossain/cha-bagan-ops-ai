@@ -16,6 +16,8 @@ def load_safety_config(path: Path) -> SafetyConfig:
             emergency_pattern=str(raw["emergency_pattern"]),
             machine_principal_pattern=str(raw["machine_principal_pattern"]),
             idempotent_routes=tuple(str(item) for item in raw.get("idempotent_routes", [])),
+            recovered_below_burn_rate=float(raw.get("recovered_below_burn_rate", 1.0)),
+            max_failed_verifications=int(raw.get("max_failed_verifications", 2)),
         )
-    except (OSError, yaml.YAMLError, KeyError, TypeError) as problem:
+    except (OSError, yaml.YAMLError, KeyError, TypeError, ValueError) as problem:
         raise ConfigError(f"cannot read the safety rules in {path}: {problem}") from problem

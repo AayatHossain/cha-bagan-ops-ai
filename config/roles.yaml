@@ -8,8 +8,9 @@ accounts:
   - { id: manager-demo,  name: "Engineering manager (demo)",  role: engineering_manager }
   - { id: auto-agent,    name: "Cha-Bagan Ops (the platform)", role: machine }
 
-# Which roles hold each permission. The machine may replay telemetry and
-# propose, but it never confirms a cause or approves an action.
+# Which roles hold each permission. The machine may replay telemetry, propose,
+# run an allowed or approved action and verify, but it never confirms a cause,
+# approves an action or closes an incident.
 permissions:
   replay:          [sre_on_call, platform_engineer, machine]
   confirm_cause:   [sre_on_call, platform_engineer, service_owner]
@@ -21,3 +22,7 @@ permissions:
   reject_action:   [sre_on_call, platform_engineer, service_owner]
   escalate:        [sre_on_call, platform_engineer, engineering_manager]
   resume:          [sre_on_call, platform_engineer]
+  execute_action:  [sre_on_call, platform_engineer, machine]
+  verify:          [sre_on_call, platform_engineer, machine]
+  close_incident:  [sre_on_call, platform_engineer]
+  reopen:          [sre_on_call, platform_engineer, service_owner]

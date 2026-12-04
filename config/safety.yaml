@@ -14,3 +14,10 @@ machine_principal_pattern: "(^|[^a-z])bot@|^system:serviceaccount:"
 # (a payment charge sent twice may be charged twice).
 idempotent_routes:
   - "/status$"
+
+# After a fix, the platform measures the next window of telemetry again (statement R5, R6).
+# The indicator counts as recovered at or below this burn rate (1.0 = failing no faster than the objective allows).
+recovered_below_burn_rate: 1.0
+
+# After this many fixes that did not recover the indicator, the incident escalates instead of trying again.
+max_failed_verifications: 2

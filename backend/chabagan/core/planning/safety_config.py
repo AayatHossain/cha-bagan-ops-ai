@@ -1,4 +1,4 @@
-"""The rules for when the platform may act on its own (statement Decision 3). Read from config/safety.yaml."""
+"""The rules for when the platform may act on its own (Decision 3), and when a fix counts as a recovery. From config/safety.yaml."""
 import re
 from dataclasses import dataclass
 from datetime import timedelta
@@ -12,6 +12,8 @@ class SafetyConfig:
     emergency_pattern: str  # a commit message matching this is a declared emergency
     machine_principal_pattern: str  # authors matching this are bots or service accounts, not humans
     idempotent_routes: tuple[str, ...]  # routes whose requests are safe to send twice (patterns)
+    recovered_below_burn_rate: float = 1.0  # after a fix, the indicator counts as recovered at or below this burn rate
+    max_failed_verifications: int = 2  # this many fixes that did not recover the indicator, and the incident escalates
 
     def __post_init__(self):
         for name in ("emergency_pattern", "machine_principal_pattern"):
@@ -20,6 +22,10 @@ class SafetyConfig:
             _check_pattern(pattern, "idempotent_routes")
         if self.human_change_hold <= timedelta(0):
             raise ConfigError("human_change_hold must be longer than zero")
+        if self.recovered_below_burn_rate <= 0:
+            raise ConfigError("recovered_below_burn_rate must be above zero")
+        if self.max_failed_verifications < 1:
+            raise ConfigError("max_failed_verifications must be at least 1")
 
     def is_emergency(self, message: str, declared: bool) -> bool:
         return declared or bool(re.search(self.emergency_pattern, message or ""))

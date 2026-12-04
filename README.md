@@ -85,6 +85,18 @@ with its evidence, and a person takes it over with **Take ownership and resume p
 (scenario H) is not tried again. The model's reading of the change's intent is shown, but the checks decide.
 The hold time, the emergency pattern and who counts as a person are in [config/safety.yaml](config/safety.yaml).
 
+**Running a fix**
+
+- **Run this action** on an allowed or approved action (or `POST /api/incidents/{id}/actions` with an `idempotency_key`).
+  The request and the status change are saved together in one transaction, in an outbox; a worker then applies it to a
+  **simulated cluster** (no real cluster is touched).
+- Each run is checked first: if the live value is not what the plan saw, nothing is changed; if it already holds the new value,
+  nothing is applied again.
+- The audit record shows the action, who asked, who approved, the evidence behind it, the outcome, and every value before and after.
+- **The same key again** applies nothing, returns the first outcome and is recorded as `action_replayed`, even after the incident moved on.
+- Refusals are recorded and have their own codes: `APPROVAL_REQUIRED`, `RECENT_HUMAN_CHANGE` (with the person and the age of the change),
+  `REFUSED_BY_GUARD` and `WRONG_STATUS`.
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -132,7 +144,7 @@ Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to
 
 ## Not built yet
 
-- Applying an approved fix and verifying recovery (the next steps of the plan).
+- Closing an incident after a verified recovery (the next step of the plan).
 
 ## Setup
 
@@ -167,7 +179,11 @@ npm run dev
 
 Then open http://localhost:5173, pick a scenario, and switch between **Observe** and **Attribute** at the top.
 
-To start the demo again with no incidents (the telemetry and the model's saved answers are kept):
+The API runs the action worker inside itself. To run the worker as its own process instead,
+start the API with `CHABAGAN_INLINE_WORKER=0` and, in a third terminal, `cd backend && python -m chabagan.worker`.
+`GET /api/health` shows the platform's own state: the queue and when the worker was last seen.
+
+To start the demo again with no incidents (the simulated cluster goes back to the replayed values; the telemetry and the model's saved answers are kept):
 
 ```bash
 cd backend
@@ -207,6 +223,8 @@ backend/chabagan/core/attribution/   failure modes, change history, the checks o
 backend/chabagan/core/incidents/     detection, the incident lifecycle, history events and the incident commands
 backend/chabagan/core/impact/        dependency graph, blast radius, retry amplification and severity
 backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
+backend/chabagan/core/remediation/   running an action once (command, outbox), measuring the recovery, closing
+backend/chabagan/worker.py           the worker that applies queued actions
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page

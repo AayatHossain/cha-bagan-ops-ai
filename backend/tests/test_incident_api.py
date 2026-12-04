@@ -179,3 +179,63 @@ def test_an_escalated_incident_is_resumed_by_a_human(client):
 
     assert escalated.json()["status"] == "ESCALATED" and resumed.json()["status"] == "PLANNING"
     assert resumed.json()["escalation"]["reason"] == "needs the ledger team"
+
+
+def _confirmed_plan(client, scenario: str) -> dict:
+    (decision,) = _replay(client, scenario).json()
+    incident_id = decision["incident_id"]
+    incident = client.get(f"/api/incidents/{incident_id}").json()
+    cause, field = incident["cause"], incident["cause"]["fields"][0]
+    body = {
+        "actor": "sre-demo", "object_kind": cause["object_kind"], "object_name": cause["object_name"], "field": field["field"],
+        "previous_value": field["previous_value"], "current_value": field["current_value"], "change_event": cause["change_event"],
+    }
+    client.post(f"/api/incidents/{incident_id}/attribution", json=body)
+    return client.post(f"/api/incidents/{incident_id}/plans", json={"actor": "sre-demo"}).json()
+
+
+def test_the_worked_action_request_is_refused_then_applied_once_after_approval(client):
+    incident = _confirmed_plan(client, "F")
+    roll_back = next(action for action in incident["plan"]["actions"] if action["step"] == "roll_back")
+    worked = {
+        "plan_id": incident["plan"]["id"], "action_id": roll_back["id"], "action": "roll_back",
+        "target": "DestinationRule/ledger-service", "actor": "auto-agent", "idempotency_key": "f-rollback-1",
+    }
+    url = f"/api/incidents/{incident['id']}/actions"
+
+    refused = client.post(url, json=worked)
+    assert refused.status_code == 409 and refused.json()["error"] == "RECENT_HUMAN_CHANGE"
+    assert "tanvir.ahmed@kolapata.example" in refused.json()["message"]
+    after_refusal = client.get(f"/api/incidents/{incident['id']}").json()
+    assert after_refusal["status"] == "AWAITING_APPROVAL" and after_refusal["history"][-1]["event_type"] == "action_refused"
+
+    client.post(f"/api/incidents/{incident['id']}/approvals",
+                json={"actor": "sre-demo", "decision": "approve", "action_id": roll_back["id"], "reason": "the batch is over"})
+    first = client.post(url, json={**worked, "actor": "sre-demo", "idempotency_key": "f-rollback-2"})
+    second = client.post(url, json={**worked, "actor": "sre-demo", "idempotency_key": "f-rollback-2"})
+
+    assert first.status_code == 200 and not first.json()["replayed"]
+    assert second.status_code == 200 and second.json()["replayed"]
+    history = client.get(f"/api/history/{incident['id']}").json()
+    assert [event["event_type"] for event in history].count("action_replayed") == 1
+
+
+def test_the_three_409_refusals_have_different_codes(client):
+    incident = _confirmed_plan(client, "A")
+    actions = {action["step"]: action for action in incident["plan"]["actions"]}
+    url = f"/api/incidents/{incident['id']}/actions"
+
+    def run(step, key):
+        body = {"plan_id": incident["plan"]["id"], "action_id": actions[step]["id"], "actor": "sre-demo", "idempotency_key": key}
+        return client.post(url, json=body).json()["error"]
+
+    assert run("roll_back", "k1") == "RECENT_HUMAN_CHANGE"
+    assert run("retry_with_backoff", "k2") == "APPROVAL_REQUIRED"
+    client.post(f"/api/incidents/{incident['id']}/approvals", json={"actor": "sre-demo", "decision": "escalate", "reason": "test"})
+    assert run("escalate", "k3") == "WRONG_STATUS"
+
+
+def test_the_platform_status_is_served(client):
+    health = client.get("/api/health").json()
+
+    assert health["status"] == "ok" and "waiting" in health["queue"]

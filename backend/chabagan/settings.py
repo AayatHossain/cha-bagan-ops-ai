@@ -15,6 +15,7 @@ class Settings:
     roles_config_path: Path | None = None  # None: the shipped config/roles.yaml
     safety_config_path: Path | None = None  # None: the shipped config/safety.yaml
     llm_api_key: str | None = None
+    inline_worker: bool = False  # the API runs the outbox worker inside itself
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -27,6 +28,7 @@ class Settings:
             roles_config_path=_path("CHABAGAN_ROLES_CONFIG", "config/roles.yaml"),
             safety_config_path=_path("CHABAGAN_SAFETY_CONFIG", "config/safety.yaml"),
             llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or None,
+            inline_worker=os.environ.get("CHABAGAN_INLINE_WORKER", "1") != "0",
         )
 
 

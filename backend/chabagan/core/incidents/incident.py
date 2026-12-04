@@ -49,6 +49,11 @@ class Incident:
     plan: dict | None = None  # the latest fix plan, with every guard's answer
     action_states: dict[str, dict] = field(default_factory=dict)  # action id -> state, who decided and why
     escalation: dict | None = None  # why automatic handling stopped, kept after a human resumes
+    executions: list[dict] = field(default_factory=list)  # the audit record of every action run
+    replays: list[dict] = field(default_factory=list)  # requests that repeated a key; nothing was applied again
+    verifications: list[dict] = field(default_factory=list)  # every measurement after an action
+    recovery_verified: bool = False  # the latest action was followed by a measured recovery
+    closures: list[dict] = field(default_factory=list)  # every closure, kept when the incident is reopened
     events: list[HistoryEvent] = field(default_factory=list)
 
     @property
@@ -104,6 +109,16 @@ def _apply(incident: Incident, event: HistoryEvent) -> None:
         incident.action_states[event.entity_id] = {"state": data["decision"], "by": event.actor, "reason": data.get("reason")}
     elif event.event_type == h.INCIDENT_ESCALATED:
         incident.escalation = {"reason": data["reason"], "by": event.actor, "at": event.at.isoformat(), "evidence": data.get("evidence", [])}
+    elif event.event_type == h.ACTION_EXECUTED:
+        incident.executions.append({**data, "at": event.at.isoformat()})
+        incident.recovery_verified = False
+    elif event.event_type == h.ACTION_REPLAYED:
+        incident.replays.append({**data, "at": event.at.isoformat()})
+    elif event.event_type == h.INCIDENT_RESOLVED:
+        incident.closures.append({**data, "by": event.actor, "at": event.at.isoformat()})
+    if "verification" in data:
+        incident.verifications.append(data["verification"])
+        incident.recovery_verified = data["verification"]["recovered"]
 
 
 def _apply_severity(incident: Incident, event: HistoryEvent) -> None:
