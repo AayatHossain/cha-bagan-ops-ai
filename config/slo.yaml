@@ -1,0 +1,43 @@
+# CHA-BAGAN OPS AI: SLO configuration (R1).
+#
+# Every number the Observe stage uses lives here. Edit and save: the next
+# request recomputes from the stored data. No code change, no re-ingest.
+
+services:
+  payments-api:
+    edge_path: true              # on the user-facing request path
+    measured_at: gateway-edge    # where the indicator is measured
+    objective: 0.999             # 99.9% of user-visible requests must succeed
+    window_days: 30              # error budget window
+
+# A request matching an enabled rule is not user-visible and is left out of
+# the indicator. The platform reports what each rule removed.
+exclusions:
+  - id: canary-route
+    enabled: true
+    match: { is_canary: true }
+  - id: mesh-local-rate-limit
+    enabled: true
+    match: { mesh_rejected: true }
+  - id: retried-attempt
+    enabled: true
+    match: { attempt_number_gt: 1 }
+
+# Multi-window ladder (statement Section 5). A tier fires only when its long
+# and its short window both burn at or above the factor.
+# Part I pages on all four tiers; we follow Section 17, item 11: the two
+# slowest tiers raise a ticket instead of paging a human.
+burn_rate_ladder:
+  - { tier: 1, long: 1h, short: 5m,  factor: 14.4, action: page }
+  - { tier: 2, long: 6h, short: 30m, factor: 6,    action: page }
+  - { tier: 3, long: 1d, short: 2h,  factor: 3,    action: ticket }
+  - { tier: 4, long: 3d, short: 6h,  factor: 1,    action: ticket }
+
+# The Part I fixtures hold 5 minutes of data, less than every long window.
+# How to treat the part of a window that has no data (statement Section 17, item 5):
+#   rate_held    the observed error rate held for the whole window
+#   clean_prior  the missing part had the same traffic and no errors
+missing_history: rate_held
+
+timezone:
+  display: "+06:00"              # Bangladesh Standard Time; storage is always UTC
