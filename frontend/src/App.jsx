@@ -3,13 +3,10 @@ import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetch
 import AttributeView from './components/AttributeView.jsx'
 import CounterAttribution from './components/CounterAttribution.jsx'
 import IncidentsView from './components/IncidentsView.jsx'
-import LiveTelemetry from './components/LiveTelemetry.jsx'
-import CounterData from './components/CounterData.jsx'
-import CounterSlos from './components/CounterSlos.jsx'
-import OtherServices from './components/OtherServices.jsx'
+import ObservePage from './components/ObservePage.jsx'
 import PlatformDashboard from './components/PlatformDashboard.jsx'
-import ServiceView from './components/ServiceView.jsx'
 import TopBar from './components/TopBar.jsx'
+import Walkthrough from './components/Walkthrough.jsx'
 import { localTime } from './format.js'
 import { ALWAYS_LISTED, PLATFORM_READING, READING_LABELS } from './readings.js'
 
@@ -19,6 +16,8 @@ const REFRESH_MS = 5000
 const STAGE_LOADERS = { observe: fetchObservation, attribute: fetchAttribution }
 const INCIDENTS = 'incidents'
 const PLATFORM = 'platform'
+const WALKTHROUGH = 'walkthrough'
+const OWN_PAGES = [INCIDENTS, PLATFORM, WALKTHROUGH] // pages that load their own data
 const DEFAULT_ACTOR = 'sre-demo'
 
 export default function App() {
@@ -53,7 +52,7 @@ export default function App() {
   // Re-fetch on a timer so an edit to config/slo.yaml shows up without a reload.
   const key = `${stage}:${datasetId}`
   useEffect(() => {
-    if (!datasetId || stage === INCIDENTS || stage === PLATFORM) return undefined
+    if (!datasetId || OWN_PAGES.includes(stage)) return undefined
     let cancelled = false
     const load = () =>
       STAGE_LOADERS[stage](datasetId)
@@ -118,6 +117,9 @@ export default function App() {
             <AttributeView report={report} />
           ))}
         {stage === PLATFORM && <PlatformDashboard />}
+        {stage === WALKTHROUGH && datasets.some((item) => item.id === datasetId) && (
+          <Walkthrough key={datasetId} dataset={datasets.find((item) => item.id === datasetId)} actor={actor} utcOffset={utcOffset} />
+        )}
         {stage === INCIDENTS && (
           <IncidentsView
             datasetId={datasetId}
@@ -127,7 +129,7 @@ export default function App() {
             utcOffset={utcOffset}
           />
         )}
-        {report && stage !== INCIDENTS && stage !== PLATFORM && (
+        {report && !OWN_PAGES.includes(stage) && (
           <p className="footnote">
             Data reading: {READING_LABELS[report.dataset.reading] ?? report.dataset.reading} · evaluated at{' '}
             {localTime(report.evaluated_at, report.display_utc_offset)} · edit <code>config/slo.yaml</code> and this
@@ -135,27 +137,6 @@ export default function App() {
           </p>
         )}
       </main>
-    </>
-  )
-}
-
-function ObservePage({ report }) {
-  // Part II data has counters and no request rows: show what it holds instead of an empty request view.
-  if (ALWAYS_LISTED.includes(report.dataset.reading)) {
-    return (
-      <>
-        <CounterSlos dataset={report.dataset} utcOffset={report.display_utc_offset} />
-        <LiveTelemetry dataset={report.dataset} />
-        <CounterData dataset={report.dataset} utcOffset={report.display_utc_offset} />
-      </>
-    )
-  }
-  return (
-    <>
-      {report.services.map((service) => (
-        <ServiceView key={service.service} service={service} missingHistory={report.missing_history} />
-      ))}
-      <OtherServices services={report.other_services} />
     </>
   )
 }
@@ -170,5 +151,5 @@ function initialDatasetId(datasets) {
 
 function initialStage() {
   const requested = new URLSearchParams(window.location.search).get('stage')
-  return requested in STAGE_LOADERS || requested === INCIDENTS || requested === PLATFORM ? requested : 'observe'
+  return requested in STAGE_LOADERS || OWN_PAGES.includes(requested) ? requested : WALKTHROUGH
 }

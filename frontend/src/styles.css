@@ -983,3 +983,61 @@ select.select-narrow {
 .changes-table code {
   overflow-wrap: anywhere;
 }
+
+/* ---- The walkthrough: numbered steps and the stage tracker ---- */
+.step-heading {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  margin: 36px 0 12px;
+}
+.step-number {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  font-weight: 700;
+  background: var(--ink, #1b1f2a);
+  color: #fff;
+}
+.step-title {
+  margin: 0 0 4px;
+  font-size: 1.35rem;
+}
+.stage-tracker {
+  position: sticky;
+  top: 8px;
+  z-index: 5;
+  padding: 14px 18px;
+}
+.stage-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+}
+.stage {
+  padding: 4px 12px;
+  border-radius: 999px;
+  border: 1.5px dashed currentColor;
+  opacity: 0.55;
+  font-size: 0.9rem;
+}
+.stage-done {
+  border-style: solid;
+  opacity: 0.85;
+}
+.stage-now {
+  border-style: solid;
+  opacity: 1;
+  font-weight: 700;
+  background: var(--ink, #1b1f2a);
+  color: #fff;
+}
+.stage-next {
+  margin: 0;
+}

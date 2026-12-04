@@ -12,12 +12,14 @@ import IncidentRecovery from './IncidentRecovery.jsx'
 import LearningPanel from './LearningPanel.jsx'
 import Panel from './Panel.jsx'
 import Status from './Status.jsx'
+import StepHeading from './StepHeading.jsx'
 import TwoPartCheck from './TwoPartCheck.jsx'
 
 const REFRESH_MS = 5000
 
 // One incident, read from its stored history only: nothing here asks the model again.
-export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
+// layout "walkthrough" shows the same panels as numbered steps, the agent first, for one flow from detection to closure.
+export default function IncidentPage({ incidentId, actor, onBack, utcOffset, layout = 'full', onLoaded }) {
   const [incident, setIncident] = useState(null)
   const [error, setError] = useState('')
 
@@ -27,9 +29,10 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
         .then((found) => {
           setIncident(found)
           setError('')
+          onLoaded?.(found)
         })
         .catch((problem) => setError(problem.message)),
-    [incidentId],
+    [incidentId, onLoaded],
   )
 
   useEffect(() => {
@@ -37,6 +40,19 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
     const timer = setInterval(load, REFRESH_MS)
     return () => clearInterval(timer)
   }, [load])
+
+  if (layout === 'walkthrough') {
+    return (
+      <>
+        {error && (
+          <p className="notice notice-error" role="alert">
+            {error}
+          </p>
+        )}
+        {incident && <WalkthroughSteps incident={incident} actor={actor} utcOffset={utcOffset} onChanged={load} />}
+      </>
+    )
+  }
 
   return (
     <section className="service">
@@ -70,6 +86,42 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
         </>
       )}
     </section>
+  )
+}
+
+function WalkthroughSteps({ incident, actor, utcOffset, onChanged }) {
+  return (
+    <>
+      <IncidentHero incident={incident} utcOffset={utcOffset} />
+      <Detection incident={incident} />
+      <StepHeading number={3} title="The agent works the incident">
+        Start it. It reads the evidence through its tools, proposes the cause and the plan, and stops where a person must
+        decide. Every step is recorded and can be replayed; the kill switch stops it at once.
+      </StepHeading>
+      <AgentPanel incident={incident} actor={actor} onChanged={onChanged} />
+      <StepHeading number={4} title="Attribute: what caused it?">
+        The proposed cause with its evidence and what was ruled out. It is a proposal until a person confirms or corrects it.
+      </StepHeading>
+      <IncidentCause incident={incident} actor={actor} onChanged={onChanged} />
+      <StepHeading number={5} title="Decide: how bad, and is it safe to fix?">
+        Severity and blast radius, then the plan from the gentlest step up. The safety gate says for each step whether it may
+        run, and which rule held or refused it.
+      </StepHeading>
+      <IncidentImpact incident={incident} actor={actor} onChanged={onChanged} />
+      <IncidentPlan incident={incident} actor={actor} onChanged={onChanged} />
+      <StepHeading number={6} title="Remediate and verify">
+        An approved step runs once through the worker. Then the next window is measured; only a measured recovery lets a
+        person close the incident.
+      </StepHeading>
+      {(incident.cause_removal || incident.cause?.source) && (
+        <TwoPartCheck incident={incident} actor={actor} utcOffset={utcOffset} onChanged={onChanged} />
+      )}
+      <IncidentRecovery incident={incident} actor={actor} onChanged={onChanged} />
+      <StepHeading number={7} title="History: who did what">
+        Every step as an event: what the machine proposed, what a person confirmed, what the system refused on its own.
+      </StepHeading>
+      <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
+    </>
   )
 }
 

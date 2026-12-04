@@ -423,7 +423,18 @@ cd frontend
 npm run dev
 ```
 
-Then open http://localhost:5173, pick a scenario, and switch between **Observe** and **Attribute** at the top.
+Then open http://localhost:5173. It opens on the **Walkthrough** page, where one scenario goes through the whole flow on one
+page, with a tracker at the top that names the next click:
+1. Observe the telemetry.
+2. Press **Replay**: the platform decides by itself whether this is an incident.
+3. Start the agent, and read its steps.
+4. Confirm the cause.
+5. Plan the fix and approve the held step.
+6. Run it and see the recovery measured.
+7. Close the incident.
+
+The other tabs show each stage in full detail. To start the demo with no incidents, run `python -m chabagan.reset_incidents`
+(below).
 
 The API runs the action worker inside itself. To run the worker as its own process instead,
 start the API with `CHABAGAN_INLINE_WORKER=0` and, in a third terminal, `cd backend && python -m chabagan.worker`.

@@ -27,6 +27,14 @@ export default function TopBar({
       <nav className="stages" aria-label="Pipeline stages">
         <button
           type="button"
+          className={stage === 'walkthrough' ? 'pill pill-active' : 'pill pill-link'}
+          aria-current={stage === 'walkthrough' ? 'page' : undefined}
+          onClick={() => onStage('walkthrough')}
+        >
+          Walkthrough
+        </button>
+        <button
+          type="button"
           className={stage === 'incidents' ? 'pill pill-active' : 'pill pill-link'}
           aria-current={stage === 'incidents' ? 'page' : undefined}
           onClick={() => onStage('incidents')}
