@@ -30,6 +30,7 @@ from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.agent.policy import AgentPolicy, AgentView, PolicyAnswer, PolicyUnavailable
 from chabagan.core.agent.rule_policy import RulePolicy
 from chabagan.core.agent.runner import AgentRunner
+from chabagan.core.automation import Automation
 from chabagan.core.incidents.service import IncidentService, Telemetry
 from chabagan.core.incidents.service import Settings as CommandSettings
 from chabagan.core.ports import Reasoning
@@ -88,6 +89,7 @@ def build_platform(settings: Settings) -> Platform:
     remediation = RemediationService(incidents, cluster=_remediation(settings, cluster, evidence), aftermath=cluster, outbox=audit)
     policy_breaker = _breaker(settings)  # one breaker for the agent's model, kept across runs
     runner = AgentRunner(incidents, remediation, agent_store, agent_store, lambda name: _policy(name, settings, policy_breaker))
+    incidents.listeners = [*incidents.listeners, Automation(incidents, runner)]  # the agent and the plan start by themselves
     return Platform(store, evidence, audit, notifier, cluster, incidents, remediation, configured_reasoner, agent_store, runner, live)
 
 

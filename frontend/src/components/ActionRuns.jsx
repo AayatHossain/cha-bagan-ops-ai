@@ -14,7 +14,7 @@ export default function ActionRuns({ incident, action, state, busy, onSend }) {
       {canRun && (
         <div className="actions">
           <button className="button" disabled={busy} onClick={() => run(crypto.randomUUID())}>
-            Run this action
+            Run
           </button>
         </div>
       )}

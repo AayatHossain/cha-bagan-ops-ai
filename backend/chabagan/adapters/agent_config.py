@@ -72,6 +72,8 @@ def load_agent_settings(path: Path | None) -> AgentSettings:
         return AgentSettings(
             policy=agent.get("policy", "rules"),
             step_delay_seconds=float(agent.get("step_delay_seconds", 0)),
+            start_on_incident=bool(agent.get("start_on_incident", False)),
+            plan_on_confirm=bool(agent.get("plan_on_confirm", False)),
             default_level=autonomy.get("default", "L1"),
             per_action=dict(autonomy.get("per_action") or {}),
             kill_switch=bool(autonomy.get("kill_switch", False)),

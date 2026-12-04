@@ -21,6 +21,8 @@ reasoning:
 agent:
   policy: rules             # who chooses the next tool: rules (no model cost), llm (one paid call per step), fault (scenario R)
   step_delay_seconds: 1     # a pause between steps, so a person can watch the agent and stop it
+  start_on_incident: true   # the agent starts by itself when an incident opens; at L1 it only reads and proposes
+  plan_on_confirm: true     # the fix plan is built by itself once a person confirms or corrects the cause
 
 autonomy:                   # L0 observe · L1 suggest · L2 act with approval · L3 act within guardrails
   default: L1

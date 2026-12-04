@@ -427,11 +427,15 @@ Then open http://localhost:5173. It opens on the **Walkthrough** page, where one
 page, with a tracker at the top that names the next click:
 1. Observe the telemetry.
 2. Press **Replay**: the platform decides by itself whether this is an incident.
-3. Start the agent, and read its steps.
-4. Confirm the cause.
-5. Plan the fix and approve the held step.
-6. Run it and see the recovery measured.
-7. Close the incident.
+3. The agent starts by itself and works the incident; watch its steps.
+4. **Confirm the cause** (your decision).
+5. The plan is built by itself, and the safety gate says why a step is held.
+6. **Approve and run** the held step (your decision). It runs once and the recovery is measured by itself.
+7. **Close the incident** (your decision).
+
+The platform does everything else by itself: detection, the AI's proposal, the agent's investigation, the plan, applying the
+fix once and measuring the recovery. The three bold clicks are the decisions the statement keeps with people. Both automatic
+starts can be switched off in [config/agent.yaml](config/agent.yaml) (`start_on_incident`, `plan_on_confirm`).
 
 The other tabs show each stage in full detail. To start the demo with no incidents, run `python -m chabagan.reset_incidents`
 (below).

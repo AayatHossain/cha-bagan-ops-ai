@@ -21,6 +21,8 @@ class Budgets:
 class AgentSettings:
     policy: str = "rules"
     step_delay_seconds: float = 0.0  # a pause between steps, so a person can watch the agent and stop it
+    start_on_incident: bool = False  # the agent starts by itself when an incident opens (it can only read and propose at L1)
+    plan_on_confirm: bool = False  # the fix plan is built by itself once a person confirms or corrects the cause
     default_level: str = "L1"
     per_action: dict[str, str] = field(default_factory=dict)  # ladder step -> autonomy level
     kill_switch: bool = False  # the file's switch; the page's switch is stored in the database

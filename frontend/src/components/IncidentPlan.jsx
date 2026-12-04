@@ -136,14 +136,20 @@ function PlanAction({ incident, action, actor, busy, onSend, onChanged }) {
       <ActionRuns incident={incident} action={action} state={state} busy={busy} onSend={onSend} />
       {pending && (
         <div className="actions">
-          <button className="button" disabled={busy} onClick={() => onSend('approvals', { decision: 'approve', action_id: action.id })}>
-            Approve
+          <button className="button" disabled={busy} onClick={() => approveAndRun(incident, action, onSend)}>
+            Approve and run
           </button>
           <ReasonButton label="Reject" busy={busy} onSend={(reason) => onSend('approvals', { decision: 'reject', action_id: action.id, reason })} />
         </div>
       )}
     </div>
   )
+}
+
+// One click for a person's two acts: the approval is recorded first, then the run is asked for under a new key.
+async function approveAndRun(incident, action, onSend) {
+  const approved = await onSend('approvals', { decision: 'approve', action_id: action.id })
+  if (approved) await onSend('actions', { plan_id: incident.plan.id, action_id: action.id, idempotency_key: crypto.randomUUID() })
 }
 
 function Escalation({ incident, busy, onSend }) {

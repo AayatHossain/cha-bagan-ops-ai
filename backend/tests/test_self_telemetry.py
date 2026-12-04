@@ -173,7 +173,8 @@ def test_an_agent_run_leaves_a_span_per_tool_call_and_per_policy_step(observed):
     platform, instrumented, spans, _client = observed
     (decision,) = platform.incidents.replay("corrected/A", OPERATOR)
 
-    platform.agent.start(decision.incident_id, OPERATOR, "rules")
+    if not platform.agent_store.runs(decision.incident_id):  # the platform may already have started one by itself
+        platform.agent.start(decision.incident_id, OPERATOR, "rules")
     platform.agent.run_queued()
 
     names = _span_names(instrumented, spans)

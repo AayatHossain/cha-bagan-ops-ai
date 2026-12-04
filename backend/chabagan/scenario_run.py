@@ -52,8 +52,11 @@ def run_scenario(incidents: IncidentService, remediation: RemediationService, da
     if incident.status is Status.ATTRIBUTED:
         incident = _confirm(incidents, incident, operator)
         record.steps.append(f"{operator} confirmed the cause")
-        incident = incidents.propose_plan(incident.id, operator)
-        record.steps.append(f"{operator} planned the fix: {incident.status.value}")
+        if incident.plan is None:  # the platform plans by itself after a confirmation when config/agent.yaml says so
+            incident = incidents.propose_plan(incident.id, operator)
+            record.steps.append(f"{operator} planned the fix: {incident.status.value}")
+        else:
+            record.steps.append(f"the platform planned the fix: {incident.status.value}")
         incident = _fix(incidents, remediation, incident, operator, record)
     else:
         record.review_reason = (incident.lead_finding or {}).get("review_reason")

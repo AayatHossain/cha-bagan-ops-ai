@@ -127,22 +127,22 @@ function whereWeAre(decisions, incident) {
     case 'ATTRIBUTING':
       return { done: 2, next: 'The platform is reading the evidence.' }
     case 'ATTRIBUTED':
-      if (incident.cause_state !== 'proposed') return { done: 4, next: 'The cause is confirmed: plan the fix (step 5).' }
+      if (incident.cause_state !== 'proposed') return { done: 4, next: 'The cause is confirmed; the platform is building the fix plan (step 5).' }
       return asked
         ? { done: 3, next: 'The agent stopped and asked you one question (step 3): answer it by confirming or correcting the cause (step 4).' }
-        : { done: 2, next: 'Start the agent (step 3), or confirm or correct the proposed cause yourself (step 4).' }
+        : { done: 2, next: 'The agent is working the incident (step 3). Confirm or correct the cause when you are ready (step 4).' }
     case 'NEEDS_REVIEW':
       return { done: 3, next: 'The evidence was not enough to name a cause: name it, or ask the platform to try again (step 4).' }
     case 'PLANNING':
-      return { done: 4, next: 'Plan the fix (step 5).' }
+      return { done: 4, next: 'The platform is building the fix plan (step 5).' }
     case 'AWAITING_APPROVAL':
-      if (approved) return { done: 4, next: 'Run the approved step (step 5): the worker applies it once, then measures the recovery.' }
+      if (approved) return { done: 4, next: 'Run the approved step (step 5).' }
       return {
         done: 4,
-        next: held ? 'Read why each step is held, then approve the one to run, and run it (step 5).' : 'Run the allowed step (step 5).',
+        next: held ? 'Read why the step is held, then press Approve and run (step 5).' : 'Run the allowed step (step 5).',
       }
     case 'EXECUTING':
-      return { done: 5, next: 'Run the approved step: the worker applies it once (step 5).' }
+      return { done: 5, next: 'The worker is applying the step once, then measuring the recovery.' }
     case 'VERIFYING':
       return incident.recovery_verified
         ? { done: 7, next: 'The recovery was measured: close the incident (step 6).' }
