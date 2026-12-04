@@ -8,11 +8,13 @@ from dataclasses import dataclass
 
 from chabagan.core.attribution.attribute import ServiceAttribution
 from chabagan.core.attribution.finding import ATTRIBUTED
+from chabagan.core.impact.assess import Impact
 from chabagan.core.incidents import history as h
 from chabagan.core.incidents.detection import Detection
 from chabagan.core.incidents.draft import Draft
 from chabagan.core.incidents.incident import PROPOSED, Incident
 from chabagan.core.incidents.lifecycle import Status
+from chabagan.core.incidents.severity_events import record_impact
 from chabagan.core.incidents.records import finding_record, indicator_record, reasoning_record
 from chabagan.core.model import Dataset
 from chabagan.core.observe import ServiceObservation
@@ -40,8 +42,9 @@ def open_incident(
     detection: Detection,
     platform: Account,
     recurrence_of: str | None,
+    impact: Impact,
 ) -> None:
-    """The first events of a new incident: detected, measured, then attributed or declined."""
+    """The first events of a new incident: detected, measured, attributed or declined, then its severity."""
     lead = detection.lead
     data = {
         "dataset_id": dataset.id,
@@ -59,6 +62,7 @@ def open_incident(
     draft.add(h.INDICATOR_COMPUTED, platform, _indicator_note(observation), data=indicator_record(observation))
     draft.add(h.STATUS_CHANGED, platform, "The platform started correlating the evidence.", move_to=Status.ATTRIBUTING)
     record_attribution(draft, attribution, detection, platform)
+    record_impact(draft, impact, platform)
 
 
 def record_replay_again(draft: Draft, incident: Incident, observation: ServiceObservation, platform: Account) -> None:

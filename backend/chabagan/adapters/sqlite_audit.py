@@ -41,6 +41,13 @@ class SqliteAuditStore:
         with closing(self._connect()) as connection, connection:
             connection.executescript(_SCHEMA)
 
+    def clear_for_demo(self) -> None:
+        """Remove every incident and its history. Only the demo reset calls this; the platform never does."""
+        with closing(self._connect()) as connection, connection:
+            connection.execute("DELETE FROM history_events")
+            connection.execute("DELETE FROM incident_numbers")
+            connection.execute("DELETE FROM sqlite_sequence WHERE name = 'incident_numbers'")
+
     def new_incident_id(self) -> str:
         with closing(self._connect()) as connection, connection:
             number = connection.execute("INSERT INTO incident_numbers DEFAULT VALUES").lastrowid

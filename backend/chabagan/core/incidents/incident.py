@@ -11,6 +11,7 @@ from typing import Sequence
 from chabagan.core.incidents import history as h
 from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.incidents.lifecycle import Status
+from chabagan.core.roles import MACHINE
 
 # Where the cause stands. A generated cause is a proposal until a human confirms it (Section 9).
 NO_CAUSE = "none"  # the platform declined to name one
@@ -41,7 +42,10 @@ class Incident:
     cause_review: dict | None = None  # the last human answer to the cause: who, when, why
     severity: str | None = None
     severity_reason: str | None = None
+    severity_threshold: str | None = None
+    severity_set_by_human: bool = False
     blast_radius: dict | None = None
+    amplification: dict | None = None
     events: list[HistoryEvent] = field(default_factory=list)
 
     @property
@@ -88,10 +92,18 @@ def _apply(incident: Incident, event: HistoryEvent) -> None:
     elif event.event_type in (h.CAUSE_ATTRIBUTED, h.CAUSE_DECLINED):
         _apply_cause(incident, event)
     elif event.event_type == h.SEVERITY_CHANGED:
-        incident.severity = data["severity"]
-        incident.severity_reason = data["reason"]
-        if "blast_radius" in data:
-            incident.blast_radius = data["blast_radius"]
+        _apply_severity(incident, event)
+
+
+def _apply_severity(incident: Incident, event: HistoryEvent) -> None:
+    data = event.data
+    incident.severity = data["severity"]
+    incident.severity_reason = data["reason"]
+    incident.severity_threshold = data.get("threshold", incident.severity_threshold)
+    incident.severity_set_by_human = event.role != MACHINE
+    if "blast_radius" in data:  # the platform's impact assessment
+        incident.blast_radius = data["blast_radius"]
+        incident.amplification = data["amplification"]
 
 
 def _apply_cause(incident: Incident, event: HistoryEvent) -> None:

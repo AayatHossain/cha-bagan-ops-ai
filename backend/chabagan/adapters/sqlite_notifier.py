@@ -36,6 +36,10 @@ class SqliteNotifier:
         with closing(self._connect()) as connection, connection:
             connection.executemany("INSERT INTO notifications (incident_id, kind, at, message) VALUES (?, ?, ?, ?)", notices)
 
+    def clear_for_demo(self) -> None:
+        with closing(self._connect()) as connection, connection:
+            connection.execute("DELETE FROM notifications")
+
     def list(self) -> list[dict]:
         with closing(self._connect()) as connection:
             rows = connection.execute("SELECT * FROM notifications ORDER BY id DESC").fetchall()

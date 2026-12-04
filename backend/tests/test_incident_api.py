@@ -39,7 +39,7 @@ def test_incidents_survive_a_restart_of_the_api(fresh_database, config_path):
     restarted = _client(fresh_database, config_path)
 
     assert restarted.get(f"/api/incidents/{decision['incident_id']}").status_code == 200
-    assert len(restarted.get(f"/api/history/{decision['incident_id']}").json()) == 4
+    assert len(restarted.get(f"/api/history/{decision['incident_id']}").json()) == 5
 
 
 def test_the_list_filters_by_status_severity_and_service(client):
@@ -121,3 +121,22 @@ def test_an_attribution_the_platform_cannot_accept_is_refused_in_the_statement_s
     response = client.post(f"/api/incidents/{decision['incident_id']}/attribution", json=body)
 
     assert (response.status_code, response.json()["error"]) == (status, code)
+
+
+def test_a_human_changes_the_severity_with_patch(client):
+    (decision,) = _replay(client, "A").json()
+    body = {"actor": "sre-demo", "severity": "SEV-2", "reason": "the fallback serves most users"}
+
+    response = client.patch(f"/api/incidents/{decision['incident_id']}", json=body)
+
+    assert response.status_code == 200
+    assert response.json()["severity"] == "SEV-2" and response.json()["history"][-1]["event_type"] == "severity_changed"
+
+
+def test_patch_can_move_an_incident_back_to_review(client):
+    (decision,) = _replay(client, "A").json()
+    body = {"actor": "sre-demo", "status": "NEEDS_REVIEW", "reason": "the traces disagree"}
+
+    response = client.patch(f"/api/incidents/{decision['incident_id']}", json=body)
+
+    assert response.json()["status"] == "NEEDS_REVIEW"

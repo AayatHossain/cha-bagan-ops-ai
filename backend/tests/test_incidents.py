@@ -70,7 +70,7 @@ def test_the_incident_and_its_history_survive_a_restart(fresh_database, config):
     restarted = incident_service(fresh_database, config)
 
     incident = restarted.incident(incident_id)
-    assert incident.status is Status.ATTRIBUTED and len(incident.events) == 4
+    assert incident.status is Status.ATTRIBUTED and len(incident.events) == 5
 
 
 def test_the_state_is_rebuilt_from_the_stored_events(service, fresh_database):
@@ -78,7 +78,7 @@ def test_the_state_is_rebuilt_from_the_stored_events(service, fresh_database):
 
     events = SqliteAuditStore(fresh_database).incident_events(incident_id)
 
-    assert [event.sequence for event in events] == [1, 2, 3, 4]
+    assert [event.sequence for event in events] == [1, 2, 3, 4, 5]
     assert rebuild(events).status is Status.ATTRIBUTED
     assert rebuild(events[:3]).status is Status.ATTRIBUTING  # the record at any point in its history
 
@@ -90,7 +90,7 @@ def test_a_model_outage_leaves_the_observations_and_routes_to_manual_review(fres
 
     assert incident.status is Status.NEEDS_REVIEW and incident.cause_state == NO_CAUSE
     assert "HTTP 503" in incident.reasoning["failure"]
-    assert "waits for manual review" in incident.events[-1].note
+    assert "waits for manual review" in incident.events[-2].note
     assert incident.indicator["user_visible_errors"] == 4260 and incident.findings  # nothing was lost
 
 
@@ -135,7 +135,7 @@ def test_incidents_can_be_filtered(service):
 def test_history_can_be_read_per_incident(service):
     incident_id = opened(service, "A")
 
-    assert [event.sequence for event in service.history(incident_id)] == [1, 2, 3, 4]
+    assert [event.sequence for event in service.history(incident_id)] == [1, 2, 3, 4, 5]
 
 
 def test_a_write_based_on_a_stale_read_is_refused(service, fresh_database):
@@ -145,7 +145,7 @@ def test_a_write_based_on_a_stale_read_is_refused(service, fresh_database):
 
     with pytest.raises(ConcurrentChange):
         store.append([stale], expected_count=2)
-    assert len(store.incident_events(incident.id)) == 4
+    assert len(store.incident_events(incident.id)) == 5
 
 
 @pytest.mark.parametrize("current", list(Status))

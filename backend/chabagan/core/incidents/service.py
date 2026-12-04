@@ -7,10 +7,13 @@ A command that succeeds appends events to the history and tells the
 listeners (Observer); it never edits a stored record.
 """
 from dataclasses import dataclass
+from datetime import timedelta
 from typing import Callable, Sequence
 
 from chabagan.core.attribution.attribute import AttributionReport, attribute
 from chabagan.core.attribution.changes import build_changes
+from chabagan.core.attribution.finding import ATTRIBUTED, Finding
+from chabagan.core.impact.assess import Impact, assess_impact
 from chabagan.core.incidents import cause_review as review_rules
 from chabagan.core.incidents.cause_review import ALLOWED_IN, ATTRIBUTE, DECLINE, RETRY, CauseReview
 from chabagan.core.incidents.detection import detect
@@ -19,11 +22,19 @@ from chabagan.core.incidents.errors import NotFound
 from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.incidents.incident import Incident, rebuild
 from chabagan.core.incidents.lifecycle import OPEN_STATUSES, check_status
+from chabagan.core.incidents.records import finding_record, indicator_record
 from chabagan.core.incidents.replay import ReplayDecision, open_incident, record_attribution, record_replay_again
+from chabagan.core.incidents.severity_events import (
+    check_severity_change,
+    has_cause,
+    reassess_after_cause,
+    record_human_severity,
+)
+from chabagan.core.indicator import user_visible
 from chabagan.core.model import Dataset
-from chabagan.core.observe import ObserveReport, observe
+from chabagan.core.observe import ObserveReport, ServiceObservation, observe
 from chabagan.core.ports import AuditStore, ChangeEvent, Clock, LogQuery, MetricsQuery, Notification, Reasoning, TraceQuery
-from chabagan.core.roles import REPLAY, Account, Roles
+from chabagan.core.roles import CHANGE_SEVERITY, REPLAY, Account, Roles
 from chabagan.core.slo_config import SloConfig
 
 
@@ -127,6 +138,22 @@ class IncidentService:
         elif review.decision == RETRY:
             review_rules.record_retry_request(draft, review, account)
             self._attribute_again(draft, incident, roles.platform)
+        cause_state = rebuild([*incident.events, *draft.events]).cause_state
+        reassess_after_cause(draft, incident, has_cause(cause_state), self.settings.slo().burn_rate_ladder, roles.platform)
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def change_severity(self, incident_id: str, actor: str, severity: str | None, reason: str | None) -> Incident:
+        """A human sets the severity with a reason (Section 11, PATCH /incidents/{id}). The platform keeps it."""
+        check_severity_change(severity, reason)
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        roles.require(account, CHANGE_SEVERITY)
+        check_status(incident.status, set(OPEN_STATUSES), "change the severity")
+
+        draft = self.draft_for(incident)
+        record_human_severity(draft, incident, severity, reason, account)
         self.commit(draft)
         return self.incident(incident_id)
 
@@ -155,10 +182,28 @@ class IncidentService:
             return ReplayDecision(service, True, latest.id, detection.reason, detection.notify, already_open=True)
 
         recurrence_of = latest.id if latest is not None else None
+        impact = self._impact(dataset, observation, detection.lead)
         draft = Draft(self.audit.new_incident_id(), None, self.clock.now(), 0)
-        open_incident(draft, dataset, observation, attribution, detection, platform, recurrence_of)
+        open_incident(draft, dataset, observation, attribution, detection, platform, recurrence_of, impact)
         self.commit(draft)
         return ReplayDecision(service, True, draft.incident_id, detection.reason, detection.notify, recurrence_of=recurrence_of)
+
+    def _impact(self, dataset: Dataset, observation: ServiceObservation, lead: Finding | None) -> Impact:
+        """Blast radius, retry amplification and severity, from the same records the incident stores."""
+        config = self.settings.slo()
+        slo = observation.slo
+        start = dataset.window_end - timedelta(days=slo.window_days)
+        requests = self.telemetry.metrics.request_observations(dataset.id, slo.service, start, dataset.window_end)
+        return assess_impact(
+            observation,
+            indicator_record(observation),
+            finding_record(lead) if lead else None,
+            lead is not None and lead.verdict == ATTRIBUTED,
+            user_visible(requests, config.exclusions),
+            self.telemetry.traces.trace_spans(dataset.id),
+            [entry.id for entry in self.telemetry.metrics.service_directory(dataset.id)],
+            config,
+        )
 
     def _analyse(self, dataset: Dataset) -> tuple[ObserveReport, AttributionReport]:
         """Observe and Attribute on the stored telemetry of one dataset."""

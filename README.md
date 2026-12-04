@@ -52,6 +52,17 @@ The platform's cause is only a proposal until a person answers it on the inciden
 - In review, name the cause yourself, or **ask the platform to try again** (for example after the model was down).
 - A named cause must be in the change history with exactly those values. The platform's account can never confirm its own cause.
 
+**Damage and severity**
+
+- **Blast radius:** the smallest unit that holds the failures (one pod, one canary subset, one route, or the calls to one dependency),
+  the services the failure passes through to reach users (read from the traces), and the failing routes with counts.
+  Services that only sit nearby are listed as left out, with the reason.
+- **Internal against user-visible:** from the mesh's retry counters, the failed-attempt rate, attempts per failed request and the load amplification.
+  The error budget is always charged on the user-visible rate.
+- **Severity** from the statement's table, with the reason and the page threshold: SEV-1 when a paging tier fires,
+  SEV-2 when the failures are confined to a subset, SEV-3 with no user-visible failure, UNATTRIBUTED when no cause is supported.
+  A person can change it with a reason (`PATCH /api/incidents/{id}`); after that the platform leaves it alone.
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -99,7 +110,7 @@ Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to
 
 ## Not built yet
 
-- Severity, the fix plan, applying a fix and verifying recovery (the next steps of the plan).
+- The fix plan, applying a fix and verifying recovery (the next steps of the plan).
 
 ## Setup
 
@@ -134,6 +145,13 @@ npm run dev
 
 Then open http://localhost:5173, pick a scenario, and switch between **Observe** and **Attribute** at the top.
 
+To start the demo again with no incidents (the telemetry and the model's saved answers are kept):
+
+```bash
+cd backend
+python -m chabagan.reset_incidents
+```
+
 ## Change the numbers
 
 Edit [config/slo.yaml](config/slo.yaml) and save. The page recomputes within 5 seconds.
@@ -165,6 +183,7 @@ CHABAGAN_FIXTURES=../regen python -m pytest
 backend/chabagan/core/       the rules and calculations (no framework, database or HTTP code)
 backend/chabagan/core/attribution/   failure modes, change history, the checks on a proposal and the cause decision
 backend/chabagan/core/incidents/     detection, the incident lifecycle, history events and the incident commands
+backend/chabagan/core/impact/        dependency graph, blast radius, retry amplification and severity
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page

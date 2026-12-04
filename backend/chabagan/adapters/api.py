@@ -29,7 +29,7 @@ from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
 from chabagan.core.errors import ConfigError
 from chabagan.core.incidents import errors as refusals
-from chabagan.core.incidents.cause_review import ATTRIBUTE, CauseReview
+from chabagan.core.incidents.cause_review import ATTRIBUTE, DECLINE, CauseReview
 from chabagan.core.incidents.service import IncidentService
 from chabagan.core.incidents.service import Settings as CommandSettings
 from chabagan.core.incidents.service import Telemetry
@@ -75,6 +75,15 @@ class AttributionRequest(BaseModel):
         values["ruled_out"] = tuple(self.ruled_out)
         values["evidence"] = tuple(self.evidence)
         return CauseReview(**values)
+
+
+class IncidentChange(BaseModel):
+    """PATCH /incidents/{id}: change the severity with a reason, or move the incident back to review."""
+
+    actor: str
+    severity: str | None = None
+    status: str | None = None
+    reason: str | None = None
 
 
 class ApiError(Exception):
@@ -230,6 +239,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     def review_cause(incident_id: str, body: AttributionRequest):
         """Confirm or correct the cause, decline it and ask for review, or ask the platform to try again."""
         return incident_to_json(incidents.review_cause(incident_id, body.to_review()))
+
+    @app.patch("/api/incidents/{incident_id}")
+    def change_incident(incident_id: str, body: IncidentChange):
+        if body.status is not None:
+            if body.status != "NEEDS_REVIEW":
+                raise refusals.InvalidInput("status can only be set to NEEDS_REVIEW here.", "Other moves follow the incident's own commands.")
+            review = CauseReview(actor=body.actor, decision=DECLINE, reason=body.reason)
+            return incident_to_json(incidents.review_cause(incident_id, review))
+        return incident_to_json(incidents.change_severity(incident_id, body.actor, body.severity, body.reason))
 
     @app.get("/api/history/{entity_id}")
     def get_history(entity_id: str):

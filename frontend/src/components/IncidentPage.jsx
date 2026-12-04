@@ -4,6 +4,8 @@ import { burnRate, count, localTime, percent } from '../format.js'
 import { CAUSE_STATES, severityKind, statusKind, statusLabel } from '../incidents.js'
 import HistoryTimeline from './HistoryTimeline.jsx'
 import IncidentCause from './IncidentCause.jsx'
+import IncidentImpact from './IncidentImpact.jsx'
+import Panel from './Panel.jsx'
 import Status from './Status.jsx'
 
 const REFRESH_MS = 5000
@@ -47,6 +49,7 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
           <IncidentHero incident={incident} utcOffset={utcOffset} />
           <Detection incident={incident} />
           <IncidentCause incident={incident} actor={actor} onChanged={load} />
+          <IncidentImpact incident={incident} actor={actor} onChanged={load} />
           <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
         </>
       )}
@@ -111,16 +114,6 @@ function Detection({ incident }) {
           </Panel>
         </div>
       )}
-    </div>
-  )
-}
-
-function Panel({ title, value, children }) {
-  return (
-    <div className="panel">
-      <p className="panel-title">{title}</p>
-      <p className="panel-value display">{value}</p>
-      <p className="muted">{children}</p>
     </div>
   )
 }
