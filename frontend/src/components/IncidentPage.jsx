@@ -12,6 +12,7 @@ import IncidentRecovery from './IncidentRecovery.jsx'
 import LearningPanel from './LearningPanel.jsx'
 import Panel from './Panel.jsx'
 import Status from './Status.jsx'
+import TwoPartCheck from './TwoPartCheck.jsx'
 
 const REFRESH_MS = 5000
 
@@ -56,8 +57,11 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
           <IncidentCause incident={incident} actor={actor} onChanged={load} />
           <IncidentImpact incident={incident} actor={actor} onChanged={load} />
           <IncidentPlan incident={incident} actor={actor} onChanged={load} />
-          {incident.cause && (
+          {incident.cause && !incident.cause_removal?.removed && (
             <GitFixPanel datasetId={incident.dataset_id} commit={incident.cause.change_event} actor={actor} />
+          )}
+          {(incident.cause_removal || incident.cause?.source) && (
+            <TwoPartCheck incident={incident} actor={actor} utcOffset={utcOffset} onChanged={load} />
           )}
           <IncidentRecovery incident={incident} actor={actor} onChanged={load} />
           <AgentPanel incident={incident} actor={actor} onChanged={load} />

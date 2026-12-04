@@ -392,6 +392,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """Measure the window after the action again; record the recovery, or send the incident back to planning."""
         return incident_to_json(remediation.verify(incident_id, body.actor))
 
+    @app.post("/api/incidents/{incident_id}/two-part-check")
+    def two_part_check(incident_id: str, body: ActorRequest):
+        """R12: record whether the cause is removed and whether the symptom resolved, as two separate facts."""
+        return incident_to_json(incidents.check_cause_and_symptom(incident_id, body.actor))
+
     @app.post("/api/incidents/{incident_id}/closure")
     def close(incident_id: str, body: ActorRequest):
         """A person closes the incident, only after a recorded recovery. A refused closure is recorded."""

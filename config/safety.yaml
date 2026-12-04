@@ -21,3 +21,9 @@ recovered_below_burn_rate: 1.0
 
 # After this many fixes that did not recover the indicator, the incident escalates instead of trying again.
 max_failed_verifications: 2
+
+# Two-part verification (statement R12). "Cause removed" and "symptom resolved" are recorded separately.
+# The symptom counts as resolved only when the burn rate over symptom_window stays at or below
+# recovered_below_burn_rate for symptom_hold after the fix took effect.
+symptom_window: 5m
+symptom_hold: 10m

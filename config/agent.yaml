@@ -28,6 +28,7 @@ autonomy:                   # L0 observe · L1 suggest · L2 act with approval �
     retry_with_backoff: L3
     refresh: L3
     circuit_break: L3
+    shed_load: L1           # turns user requests away on purpose: a person decides
     fall_back: L3
     escalate: L3
     roll_back: L2

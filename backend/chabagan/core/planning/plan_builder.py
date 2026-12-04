@@ -17,12 +17,14 @@ from chabagan.core.planning.ladder import (
     QUARANTINE,
     RETRY,
     ROLL_BACK,
+    SHED_LOAD,
     Action,
     FieldEdit,
     Plan,
     subset_weight_field,
 )
 from chabagan.core.planning.safety_config import SafetyConfig
+from chabagan.core.verification.two_part import CAUSE_PRESENT, METASTABLE
 
 
 @dataclass(frozen=True)
@@ -34,17 +36,21 @@ class PlanInput:
     blast_radius: dict  # the incident's blast radius record
     changes: Sequence[Change]
     canary_routes: Sequence[CanaryRoute]
+    two_part: dict | None = None  # R12: the latest "cause removed / symptom resolved" verdict, when one was recorded
 
 
 def build_plan(given: PlanInput, safety: SafetyConfig) -> Plan:
     candidates, notes = [], []
-    retry = _retry(given, safety)
+    metastable = (given.two_part or {}).get("verdict") == METASTABLE
+    retry = None if metastable else _retry(given, safety)  # more retries feed a storm that sustains itself
     if retry:
         candidates.append(retry)
+    if metastable:
+        candidates.append(_shed_load(given))
     fall_back = _fall_back(given)
     if fall_back:
         candidates.append(fall_back)
-    roll_back, roll_back_note = _roll_back(given)
+    roll_back, roll_back_note = _already_removed(given) or _roll_back(given)
     if roll_back:
         candidates.append(roll_back)
     if roll_back_note:
@@ -60,7 +66,7 @@ def build_plan(given: PlanInput, safety: SafetyConfig) -> Plan:
         id=given.plan_id,
         actions=actions,
         notes=tuple(notes),
-        escalate_reason=roll_back_note,
+        escalate_reason=None if metastable else roll_back_note,  # shedding load is a way forward: it waits for a person
         intent=(given.lead or {}).get("intent"),
     )
 
@@ -145,6 +151,35 @@ def _roll_back(given: PlanInput) -> tuple[Action | None, str | None]:
         blast_radius_detail=radius["scope_name"],
     )
     return action, None
+
+
+def _already_removed(given: PlanInput) -> tuple[None, str] | None:
+    """The cause is already undone and live: rolling it back again would be the loop R12 forbids."""
+    two_part = given.two_part or {}
+    if two_part.get("verdict") in (None, CAUSE_PRESENT):
+        return None
+    return None, f"No roll back: the cause is already removed. {two_part['summary']}"
+
+
+def _shed_load(given: PlanInput) -> Action:
+    """Cause removed, symptom persists: turn the extra load away so the upstream can drain. A person decides."""
+    lead, radius = given.lead or {}, given.blast_radius
+    upstream = lead.get("upstream") or given.service
+    callers = ", ".join(radius.get("services") or [given.service])
+    return Action(
+        id="",
+        step=SHED_LOAD,
+        title=f"Shed load on {upstream}: turn off retries from {callers} until the burn stays low",
+        why="The cause is gone but the failures sustain themselves; every retry adds to the overload.",
+        target=f"VirtualService/{upstream}",
+        repository=None,
+        edits=(FieldEdit("http.retries.attempts", "as configured", "0"),),
+        idempotency=IDEMPOTENT,
+        reversible=True,
+        reversibility="Set http.retries.attempts back to the configured value once the symptom has resolved.",
+        blast_radius=radius.get("scope", "service"),
+        blast_radius_detail=radius.get("scope_name", given.service),
+    )
 
 
 def _quarantine(given: PlanInput) -> Action | None:

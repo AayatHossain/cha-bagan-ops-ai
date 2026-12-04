@@ -7,7 +7,7 @@ A command that succeeds appends events to the history and tells the
 listeners (Observer); it never edits a stored record.
 """
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import datetime, timedelta
 
 from chabagan.core.agent.autonomy import level_for
 from chabagan.core.agent.settings import LEVELS, AgentSettings
@@ -33,6 +33,11 @@ from chabagan.core.incidents.cause_review import ALLOWED_IN, ATTRIBUTE, DECLINE,
 from chabagan.core.git_remediation.sync_windows import parse_windows
 from chabagan.core.learning.corrections import corrections_from
 from chabagan.core.incidents.counter_replay import open_counter_incident
+from chabagan.core.incidents.two_part_events import record_two_part
+from chabagan.core.counter_slo.series import counts_for
+from chabagan.core.verification.removal import find_removal
+from chabagan.core.verification.symptom import check_symptom
+from chabagan.core.verification.two_part import TwoPartCheck, combine
 from chabagan.core.incidents.detection import detect
 from chabagan.core.incidents.draft import Draft
 from chabagan.core.incidents.errors import CauseNotConfirmed, InvalidInput, NotFound
@@ -80,6 +85,7 @@ from chabagan.core.roles import (
     REPLAY,
     RESUME,
     SET_AUTONOMY,
+    VERIFY,
     Account,
     Roles,
 )
@@ -396,6 +402,35 @@ class IncidentService:
         self.commit(draft)
         return ReplayDecision(service, True, draft.incident_id, detection.reason, detection.notify, recurrence_of=recurrence_of)
 
+    def check_cause_and_symptom(self, incident_id: str, actor: str) -> Incident:
+        """R12: record, as two separate facts, whether the cause is gone and whether the symptom went with it."""
+        incident = self.incident(incident_id)
+        account = self.settings.roles().account(actor)
+        self.settings.roles().require(account, VERIFY)
+        check = self._two_part(incident.dataset_id, incident.cause, (incident.indicator or {}).get("measured_at"))
+        if check is None:
+            raise InvalidInput("This incident has no named cause on counter data to check.",
+                               "The two-part check reads a Part II dataset and needs the incident's cause.")
+        draft = self.draft_for(incident)
+        record_two_part(draft, check, account)
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def _two_part(self, dataset_id: str, cause: dict | None, sli_id: str | None) -> TwoPartCheck | None:
+        """Cause removed (the change history) and symptom resolved (the R8 evaluator, with a hold period)."""
+        config, safety = self.settings.slo(), self.settings.safety()
+        sli = next((item for item in config.counter_slos.slis if item.id == sli_id), None)
+        series = list(self.telemetry.metrics.counter_series(dataset_id))
+        if cause is None or sli is None or not series:
+            return None
+        removal = find_removal(cause, self.telemetry.changes.change_records(dataset_id))
+        since = removal.synced_at or datetime.fromisoformat(cause["committed_at"])
+        counts = max(counts_for(sli, series), key=lambda item: sum(item.bad))
+        start, step = series[0].start, series[0].step_seconds
+        symptom = check_symptom(sli, counts, config.counter_slos, start, step, since,
+                                safety.symptom_window, safety.symptom_hold, safety.recovered_below_burn_rate)
+        return combine(removal, symptom, series, start, step)
+
     def _corrections(self):
         """What people corrected on earlier incidents; a new attribution checks it (R14)."""
         return corrections_from(self.incidents())
@@ -458,6 +493,9 @@ class IncidentService:
         recurrence_of = latest.id if latest is not None else None
         draft = Draft(self.audit.new_incident_id(), None, self.clock.now(), 0)
         open_counter_incident(draft, dataset, detection, analysis, records, platform, recurrence_of, self._corrections())
+        check = self._two_part(dataset.id, finding.get("cause"), detection.lead.sli_id)
+        if check is not None and check.removal.by:  # the data already holds a change that undid the cause
+            record_two_part(draft, check, platform)
         self.commit(draft)
         return ReplayDecision(detection.service, True, draft.incident_id, detection.reason, detection.notify, recurrence_of=recurrence_of)
 
@@ -517,6 +555,7 @@ class IncidentService:
                 blast_radius=incident.blast_radius or {"routes": [], "scope": scope, "scope_name": incident.service},
                 changes=changes,
                 canary_routes=self.telemetry.changes.canary_routes(dataset_id),
+                two_part=incident.two_part,
             ),
             safety,
         )

@@ -56,6 +56,9 @@ class Incident:
     closures: list[dict] = field(default_factory=list)  # every closure, kept when the incident is reopened
     autonomy_overrides: dict[str, str] = field(default_factory=dict)  # ladder step -> level, set by a person
     agent_notes: list[dict] = field(default_factory=list)  # the agent's questions and flagged injections
+    cause_removal: dict | None = None  # R12, fact one: is the causing change undone and live?
+    symptom: dict | None = None  # R12, fact two: did the indicator recover and stay recovered?
+    two_part: dict | None = None  # the verdict of the two facts together, and its summary
     events: list[HistoryEvent] = field(default_factory=list)
 
     @property
@@ -120,6 +123,12 @@ def _apply(incident: Incident, event: HistoryEvent) -> None:
         incident.autonomy_overrides[data["step"]] = data["level"]
     elif event.event_type in (h.OPERATOR_QUESTION, h.INJECTION_FLAGGED):
         incident.agent_notes.append({"type": event.event_type, "note": event.note, "at": event.at.isoformat(), **data})
+    elif event.event_type == h.CAUSE_REMOVAL_CHECKED:
+        incident.cause_removal = data["removal"]
+    elif event.event_type == h.SYMPTOM_CHECKED:
+        incident.symptom = data["symptom"]
+        incident.two_part = {"verdict": data["verdict"], "summary": data["summary"],
+                             "mechanism_after_fix": data.get("mechanism_after_fix", []), "at": event.at.isoformat()}
     elif event.event_type == h.INCIDENT_RESOLVED:
         incident.closures.append({**data, "by": event.actor, "at": event.at.isoformat()})
     if "verification" in data:

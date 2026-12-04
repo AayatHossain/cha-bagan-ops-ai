@@ -101,6 +101,14 @@ def _evaluate_one(sli: CounterSli, counts: MinuteCounts, slos: CounterSlos, ladd
     )
 
 
+def burn_by_minute(sli: CounterSli, counts: MinuteCounts, slos: CounterSlos, step_seconds: int, window: timedelta) -> list[float]:
+    """The burn rate over one window at every minute: the same calculation the alert tiers use."""
+    judged_bad, judged_total = _budgeted(counts, slos)
+    bad_sums, total_sums = _prefix(judged_bad), _prefix(judged_total)
+    size = _minutes(window, step_seconds)
+    return [_burn(bad_sums, total_sums, minute, size, sli) for minute in range(len(counts.total))]
+
+
 def _budgeted(counts: MinuteCounts, slos: CounterSlos) -> tuple[list[float], list[float]]:
     """Occurrences count requests. Timeslices count minutes: a minute is bad when too many of its requests failed."""
     if slos.budgeting_method != TIMESLICES:

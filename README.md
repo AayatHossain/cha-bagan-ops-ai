@@ -176,6 +176,20 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
   are flagged and not followed (Q).
 - API: `GET /api/counter-attribution?dataset=advanced/I`.
 
+**Cause removed, symptom resolved: two separate facts (R12)**
+
+- **Cause removed:** every field the causing change set has been put back, and the fix is live. A Git revert counts once a
+  GitOps controller synced it. A direct `kubectl` patch does not count if the controller later re-applied Git, while Git
+  still holds the bad values.
+- **Symptom resolved:** read with the same counter SLO evaluator, from the moment the fix went live. The burn over
+  `symptom_window` must stay at or below `recovered_below_burn_rate` for `symptom_hold` (`config/safety.yaml`). A scrape gap
+  is "no data", never a recovery.
+- Each fact is its own event in the history (`cause_removal_checked`, `symptom_checked`). The incident page shows both;
+  "Check both again" records a fresh check.
+- **Scenario M:** the bot's revert `aa31b78` is live and the overflow counter stopped, but the failures continue
+  (a metastable failure). The plan does not roll back or retry again, since that would be a loop. It proposes **Shed load**
+  (turn off retries to the overloaded service). That step is autonomy L1, so it waits for a person's approval.
+
 **Fixing through Git (R11)**
 
 - A fix can go through Git instead of straight to the cluster. The platform opens a pull request on a local stand-in for
@@ -283,10 +297,11 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **G:** the direct rollback is refused because the GitOps controller would undo it; the fix goes through Git instead.
   The 0.7% ↔ 14% flap is not measured.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **The Git fix's verify step** checks that Git and the cluster hold the planned values; the two-part recovery check (R12) is
-  next. Only daily sync-window schedules are read.
+- **The Git fix's verify step** checks that Git and the cluster hold the planned values. The two-part check reads the replayed
+  data, so after an action on Part II data there is no new telemetry to measure. Only daily sync-window schedules are read.
+- **M's retries are not measured:** the data has no retry counter, so "a retry storm" is the likely reading, not a measured one.
 - **The expected answers for I to Q** are our reading of the statement; the organizers withhold the official ones.
-- **Not built yet:** two-part verification (R12), live telemetry, the platform watching itself, and the load balancer.
+- **Not built yet:** live telemetry, the platform watching itself, and the load balancer.
 
 ## Setup
 

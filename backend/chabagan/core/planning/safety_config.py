@@ -14,6 +14,8 @@ class SafetyConfig:
     idempotent_routes: tuple[str, ...]  # routes whose requests are safe to send twice (patterns)
     recovered_below_burn_rate: float = 1.0  # after a fix, the indicator counts as recovered at or below this burn rate
     max_failed_verifications: int = 2  # this many fixes that did not recover the indicator, and the incident escalates
+    symptom_window: timedelta = timedelta(minutes=5)  # the burn-rate window the symptom check reads (R12)
+    symptom_hold: timedelta = timedelta(minutes=10)  # how long the burn must stay low before the symptom counts as resolved
 
     def __post_init__(self):
         for name in ("emergency_pattern", "machine_principal_pattern"):
@@ -24,6 +26,8 @@ class SafetyConfig:
             raise ConfigError("human_change_hold must be longer than zero")
         if self.recovered_below_burn_rate <= 0:
             raise ConfigError("recovered_below_burn_rate must be above zero")
+        if self.symptom_window <= timedelta(0) or self.symptom_hold <= timedelta(0):
+            raise ConfigError("symptom_window and symptom_hold must be longer than zero")
         if self.max_failed_verifications < 1:
             raise ConfigError("max_failed_verifications must be at least 1")
 

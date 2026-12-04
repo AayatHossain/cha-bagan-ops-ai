@@ -8,6 +8,7 @@ from dataclasses import asdict, dataclass, field
 RETRY = "retry_with_backoff"
 REFRESH = "refresh"
 CIRCUIT_BREAK = "circuit_break"
+SHED_LOAD = "shed_load"
 FALL_BACK = "fall_back"
 ROLL_BACK = "roll_back"
 QUARANTINE = "quarantine"
@@ -18,6 +19,7 @@ LADDER = (
     (RETRY, "Retry with backoff"),
     (REFRESH, "Refresh"),
     (CIRCUIT_BREAK, "Circuit-break"),
+    (SHED_LOAD, "Shed load"),
     (FALL_BACK, "Fall back"),
     (ROLL_BACK, "Roll back"),
     (QUARANTINE, "Quarantine"),

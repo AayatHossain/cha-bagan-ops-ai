@@ -25,6 +25,8 @@ AUTONOMY_CHANGED = "autonomy_changed"  # a person changed how far the platform m
 AGENT_STARTED = "agent_started"  # a bounded agent run began on the incident
 AGENT_STOPPED = "agent_stopped"  # the run ended: finished, waiting for a person, taken over, kill switch or budget
 OPERATOR_QUESTION = "operator_question"  # the agent was unsure and asked a person one specific question
+CAUSE_REMOVAL_CHECKED = "cause_removal_checked"  # R12: is the change that caused it undone and synced?
+SYMPTOM_CHECKED = "symptom_checked"  # R12: did the indicator recover, and stay recovered for the hold period?
 INJECTION_FLAGGED = "injection_flagged"  # text in the evidence tried to instruct the agent; it was treated as data
 
 
