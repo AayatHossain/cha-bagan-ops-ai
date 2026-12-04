@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { postIncident } from '../api.js'
+import Thinking from './Thinking.jsx'
 
 const EMPTY_CAUSE = { object_kind: '', object_name: '', field: '', previous_value: '', current_value: '', change_event: '' }
 const CAUSE_INPUTS = [
@@ -14,13 +15,13 @@ const CAUSE_INPUTS = [
 // The operator's answer to the cause: confirm it, correct it, decline it, or ask the platform to try again.
 export default function CauseReview({ incident, actor, onChanged }) {
   const [form, setForm] = useState(null) // null, 'correct' or 'decline'
-  const [busy, setBusy] = useState(false)
+  const [busy, setBusy] = useState(null) // what is being sent: 'retry' reads the evidence again
   const [error, setError] = useState('')
   const inReview = incident.status === 'NEEDS_REVIEW'
   const canAnswer = inReview || incident.status === 'ATTRIBUTED'
 
   async function send(body) {
-    setBusy(true)
+    setBusy(body.decision ?? 'answer')
     setError('')
     try {
       await postIncident(incident.id, 'attribution', { actor, ...body })
@@ -29,7 +30,7 @@ export default function CauseReview({ incident, actor, onChanged }) {
     } catch (failure) {
       setError(failure.message)
     } finally {
-      setBusy(false)
+      setBusy(null)
     }
   }
 
@@ -40,20 +41,20 @@ export default function CauseReview({ incident, actor, onChanged }) {
         <div className="section">
           <div className="actions">
             {incident.cause_state === 'proposed' && (
-              <button className="button" disabled={busy} onClick={() => send(causeBody(incident.cause, incident.cause.fields[0]))}>
+              <button className="button" disabled={Boolean(busy)} onClick={() => send(causeBody(incident.cause, incident.cause.fields[0]))}>
                 Confirm cause
               </button>
             )}
-            <button className="button button-quiet" disabled={busy} onClick={() => setForm('correct')}>
+            <button className="button button-quiet" disabled={Boolean(busy)} onClick={() => setForm('correct')}>
               {inReview ? 'Name the cause' : 'Correct the cause'}
             </button>
             {incident.cause && !inReview && (
-              <button className="button button-quiet" disabled={busy} onClick={() => setForm('decline')}>
+              <button className="button button-quiet" disabled={Boolean(busy)} onClick={() => setForm('decline')}>
                 Decline and ask for review
               </button>
             )}
             {inReview && (
-              <button className="button button-quiet" disabled={busy} onClick={() => send({ decision: 'retry' })}>
+              <button className="button button-quiet" disabled={Boolean(busy)} onClick={() => send({ decision: 'retry' })}>
                 Ask the platform to try again
               </button>
             )}
@@ -65,8 +66,9 @@ export default function CauseReview({ incident, actor, onChanged }) {
           )}
         </div>
       )}
-      {form === 'correct' && <CorrectForm incident={incident} busy={busy} onSend={send} onCancel={() => setForm(null)} />}
-      {form === 'decline' && <DeclineForm busy={busy} onSend={send} onCancel={() => setForm(null)} />}
+      {busy === 'retry' && <Thinking>The evidence is being read again</Thinking>}
+      {form === 'correct' && <CorrectForm incident={incident} busy={Boolean(busy)} onSend={send} onCancel={() => setForm(null)} />}
+      {form === 'decline' && <DeclineForm busy={Boolean(busy)} onSend={send} onCancel={() => setForm(null)} />}
     </>
   )
 }
@@ -138,7 +140,7 @@ function CorrectForm({ incident, busy, onSend, onCancel }) {
         <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} />
       </label>
       <div className="actions">
-        <button className="button" disabled={busy}>
+        <button className="button" disabled={Boolean(busy)}>
           Save the cause
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>
@@ -158,7 +160,7 @@ function DeclineForm({ busy, onSend, onCancel }) {
         <textarea rows={2} value={reason} onChange={(event) => setReason(event.target.value)} required />
       </label>
       <div className="actions">
-        <button className="button" disabled={busy}>
+        <button className="button" disabled={Boolean(busy)}>
           Decline and ask for review
         </button>
         <button type="button" className="button button-quiet" onClick={onCancel}>

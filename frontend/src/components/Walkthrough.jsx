@@ -4,6 +4,7 @@ import { CompactContext } from '../compact.js'
 import IncidentPage from './IncidentPage.jsx'
 import ObservePage from './ObservePage.jsx'
 import StepHeading from './StepHeading.jsx'
+import Thinking from './Thinking.jsx'
 
 const STAGES = ['Observe', 'Detect', 'Agent', 'Attribute', 'Decide', 'Remediate', 'Verify', 'Close']
 
@@ -71,6 +72,7 @@ export default function Walkthrough({ dataset, actor, utcOffset }) {
               </button>
               <span className="muted">recorded as {actor}</span>
             </div>
+            {busy && <Thinking>The platform is reading the telemetry and the evidence, and deciding</Thinking>}
             {decisions && (
               <ul className="plain-list">
                 {decisions.map((decision) => (

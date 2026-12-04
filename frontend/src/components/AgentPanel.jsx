@@ -1,11 +1,25 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchAgentRuns, setKillSwitch, startAgent, takeOverRun } from '../api.js'
 import { useCompact } from '../compact.js'
 import AutonomyLevels from './AutonomyLevels.jsx'
 import Status from './Status.jsx'
+import Thinking from './Thinking.jsx'
 import TrajectoryPlayer from './TrajectoryPlayer.jsx'
 
 const ACTIVE = ['queued', 'running']
+// What each tool means, for the line shown while the agent works.
+const DOING = {
+  list_changes: 'read the change history',
+  query_logs: 'read the logs',
+  query_metrics: 'read the counters',
+  get_trace: 'followed a failing request through its trace',
+  get_revision: 'read a configuration revision',
+  propose_attribution: 'proposed a cause',
+  propose_plan: 'proposed a plan',
+  ask_operator: 'prepared a question for you',
+  open_revert_pr: 'prepared a revert pull request',
+  apply_simulated_action: 'prepared an action',
+}
 const RUN_KINDS = { finished: 'good', running: 'review', queued: 'review', stopped: 'neutral', escalated: 'critical' }
 
 // R15: the bounded agent. It works only through tools, every step is kept, and a person can stop it at any step.
@@ -29,6 +43,14 @@ export default function AgentPanel({ incident, actor, onChanged }) {
     const timer = setInterval(load, running ? 1500 : 5000)
     return () => clearInterval(timer)
   }, [load, running])
+
+  // When a run stops, read the incident again at once, so the agent's question shows without waiting.
+  const wasRunning = useRef(false)
+  useEffect(() => {
+    if (wasRunning.current && !running) onChanged()
+    wasRunning.current = running
+  }, [running, onChanged])
+  const active = runs.find((run) => ACTIVE.includes(run.status))
 
   async function act(call) {
     setBusy(true)
@@ -97,6 +119,11 @@ export default function AgentPanel({ incident, actor, onChanged }) {
           </p>
         )}
       </div>
+      {(busy || active) && (
+        <div className="section">
+          <Thinking>{working(active)}</Thinking>
+        </div>
+      )}
       {incident.agent_notes.length > 0 && (
         <div className="section">
           <p className="section-label">The agent's questions and flags</p>
@@ -130,4 +157,12 @@ export default function AgentPanel({ incident, actor, onChanged }) {
       {!compact && <AutonomyLevels incident={incident} actor={actor} onChanged={onChanged} />}
     </div>
   )
+}
+
+// The line shown while the agent runs: which step it is on, and what it just did.
+function working(run) {
+  if (!run || run.steps.length === 0) return 'The agent is starting and reading the incident'
+  const last = run.steps[run.steps.length - 1]
+  const did = DOING[last.tool] ?? `used ${last.tool}`
+  return `The agent is working on step ${run.steps.length + 1}. It just ${did}`
 }
