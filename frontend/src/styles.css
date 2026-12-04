@@ -1,0 +1,581 @@
+/*
+ * Design: outlined cards with hard offset shadows, pill controls and a wide display face.
+ * Colours are defined once as roles. Red and green are reserved for status.
+ */
+:root {
+  color-scheme: light;
+
+  --page: #e9ecf1;
+  --surface: #ffffff;
+  --surface-sunk: #f3f5f8;
+  --ink: #1a1f2b; /* text, outlines and shadows */
+  --text-muted: #525a6b;
+  --rule: #d5dae3;
+  --accent: #3446b8;
+  --accent-tint: #e2e6fa;
+  --critical: #c0362c;
+  --good: #1d7a45;
+
+  --outline: 2px solid var(--ink);
+  --shadow-key: 4px 4px 0 var(--ink); /* pills and small controls */
+  --shadow-panel: 6px 6px 0 var(--ink); /* cards */
+  --shadow-cabinet: 8px 8px 0 var(--ink); /* the hero panel */
+  --radius-key: 10px;
+  --radius-plate: 14px;
+  --radius-sheet: 22px;
+
+  --font: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 15px/1.5 var(--font);
+}
+
+h1,
+h2,
+h3,
+p,
+dl,
+dd {
+  margin: 0;
+}
+
+code {
+  font: 0.9em ui-monospace, Consolas, monospace;
+}
+
+.display {
+  font-weight: 800;
+  font-stretch: 125%;
+  letter-spacing: -0.01em;
+  line-height: 1.05;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- Top bar ---------------------------------------------------------- */
+
+.topbar {
+  padding: 16px 32px;
+}
+
+/* Same width as the page below, so the edges line up. */
+.topbar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  max-width: 1180px;
+  margin: 0 auto;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.brand-mark {
+  width: 34px;
+  height: 34px;
+}
+
+.brand-mark rect {
+  fill: var(--accent);
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+
+.brand-mark path {
+  fill: var(--surface);
+  stroke: var(--ink);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.brand-name {
+  font-weight: 800;
+  font-stretch: 125%;
+  font-size: 19px;
+}
+
+.stages,
+.topbar-tools {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.pill,
+.live,
+select {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 16px;
+  border: var(--outline);
+  border-radius: 999px;
+  background: var(--surface);
+  box-shadow: var(--shadow-key);
+  font: 500 14px/1.2 var(--font);
+  color: var(--ink);
+}
+
+.pill-active {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.pill-disabled {
+  border-style: dashed;
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+  background: transparent;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+select {
+  appearance: none;
+  padding-right: 38px;
+  min-width: 280px;
+  cursor: pointer;
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--ink) 50%), linear-gradient(135deg, var(--ink) 50%, transparent 50%);
+  background-position:
+    calc(100% - 20px) 50%,
+    calc(100% - 15px) 50%;
+  background-size: 5px 5px;
+  background-repeat: no-repeat;
+}
+
+select:focus-visible,
+.brand:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+
+/* ---- Page ------------------------------------------------------------- */
+
+.page {
+  max-width: 1244px; /* 1180px of content plus padding */
+  margin: 0 auto;
+  padding: 24px 32px 56px;
+}
+
+.page,
+.service {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 28px;
+}
+
+.notice {
+  padding: 16px 20px;
+  border: var(--outline);
+  border-radius: var(--radius-plate);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.notice-error {
+  border-color: var(--critical);
+  box-shadow: 6px 6px 0 var(--critical);
+}
+
+/* ---- Hero ------------------------------------------------------------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 48px;
+  align-items: center;
+  padding: 24px 0 12px;
+}
+
+.hero-text {
+  display: grid;
+  gap: 18px;
+  justify-items: start;
+}
+
+.eyebrow {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+
+.hero-title {
+  font-size: clamp(48px, 7vw, 84px);
+}
+
+.lead {
+  font-size: 18px;
+  max-width: 34em;
+}
+
+.burn-panel {
+  border: var(--outline);
+  border-radius: var(--radius-sheet);
+  background: var(--surface);
+  box-shadow: var(--shadow-cabinet);
+  overflow: hidden;
+}
+
+.burn-panel-band {
+  padding: 14px 24px;
+  background: var(--accent);
+  border-bottom: var(--outline);
+  color: var(--surface);
+  font-weight: 800;
+  font-stretch: 125%;
+  font-size: 15px;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.burn-panel-body {
+  display: grid;
+  gap: 10px;
+  padding: 24px;
+}
+
+.burn-value {
+  font-size: clamp(56px, 7vw, 80px);
+  font-variant-numeric: tabular-nums;
+}
+
+.windows {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.window-figure {
+  padding: 10px 12px;
+  border: var(--outline);
+  border-radius: var(--radius-key);
+  background: var(--accent-tint);
+}
+
+.window-figure dt {
+  font-size: 12px;
+  color: var(--ink);
+}
+
+.window-figure dd {
+  font-size: 20px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ---- Status ----------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.status-icon {
+  font-weight: 700;
+}
+
+.status-critical {
+  color: var(--critical);
+}
+
+.status-good {
+  color: var(--good);
+}
+
+.status-neutral {
+  color: var(--text-muted);
+}
+
+.status-badge {
+  align-items: center;
+  padding: 4px 12px;
+  border: var(--outline);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.hero .status-badge {
+  box-shadow: var(--shadow-key);
+  font-size: 14px;
+}
+
+.status-badge-neutral {
+  border-color: var(--rule);
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+/* ---- Tiles and cards -------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.tile,
+.card {
+  border: var(--outline);
+  border-radius: var(--radius-plate);
+  background: var(--surface);
+  box-shadow: var(--shadow-panel);
+}
+
+.tile {
+  display: grid;
+  gap: 4px;
+  padding: 18px 20px;
+}
+
+.tile-label {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.tile-value {
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.card {
+  border-radius: var(--radius-sheet);
+  overflow: hidden;
+}
+
+.card-head {
+  display: grid;
+  gap: 6px;
+  padding: 20px 24px 16px;
+}
+
+.card-title {
+  font-size: 22px;
+}
+
+.card-foot {
+  padding: 14px 24px 18px;
+  border-top: 1px solid var(--rule);
+}
+
+.footnote {
+  color: var(--text-muted);
+  font-size: 14px;
+}
+
+/* ---- Panels inside a card ---------------------------------------------- */
+
+.panels {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border-top: var(--outline);
+}
+
+.panel {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  padding: 18px 24px 22px;
+}
+
+.panel + .panel {
+  border-left: 1px solid var(--rule);
+}
+
+.panel-title {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.panel-value {
+  font-size: 34px;
+  font-variant-numeric: tabular-nums;
+}
+
+.panel .status {
+  font-size: 14px;
+}
+
+.facts {
+  margin-top: 6px;
+  font-size: 14px;
+}
+
+.fact {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 0;
+  border-top: 1px solid var(--rule);
+}
+
+.fact dt {
+  color: var(--text-muted);
+  overflow-wrap: anywhere;
+}
+
+.fact dd {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ---- Tables ----------------------------------------------------------- */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  text-align: left;
+  vertical-align: top;
+  padding: 12px 16px;
+  border-top: 1px solid var(--rule);
+}
+
+th:first-child,
+td:first-child {
+  padding-left: 24px;
+}
+
+th:last-child,
+td:last-child {
+  padding-right: 24px;
+}
+
+th {
+  background: var(--surface-sunk);
+  border-top: var(--outline);
+  border-bottom: var(--outline);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+th.number,
+td.number {
+  text-align: right;
+}
+
+/* Keep numbers and headings on one line; a narrow screen scrolls the table instead. */
+th,
+td:first-child,
+td.number,
+td code,
+td .status-badge {
+  white-space: nowrap;
+}
+
+td .muted {
+  font-size: 13px;
+}
+
+.metric-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.metric-list li + li {
+  margin-top: 4px;
+}
+
+tfoot td {
+  color: var(--text-muted);
+}
+
+tfoot tr:last-child td {
+  background: var(--accent-tint);
+  border-top: var(--outline);
+  color: var(--ink);
+  font-weight: 700;
+}
+
+/* ---- Narrow screens --------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .topbar,
+  .page {
+    padding-left: 16px;
+    padding-right: 22px; /* room for the offset shadows */
+  }
+
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 32px;
+  }
+
+  .tiles,
+  .panels {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panel + .panel {
+    border-left: 0;
+    border-top: 1px solid var(--rule);
+  }
+
+  select {
+    min-width: 0;
+    width: 100%;
+  }
+}
