@@ -1,4 +1,5 @@
 """Shared test setup: a store holding the fixtures, and a fixed SLO configuration."""
+import shutil
 from pathlib import Path
 
 import pytest
@@ -96,3 +97,23 @@ def observe_payments(store):
         return observe(dataset, config, store).services[0]
 
     return run
+
+
+@pytest.fixture(scope="session")
+def corrected_database(tmp_path_factory) -> Path:
+    """A database holding the corrected scenarios only: the template the incident tests copy."""
+    path = tmp_path_factory.mktemp("incidents") / "template.db"
+    store, evidence = SqliteMetricsStore(path), SqliteEvidenceStore(path)
+    for scenario in available_scenarios(FIXTURES_DIR, "corrected"):
+        contents = read_scenario(FIXTURES_DIR, "corrected", scenario)
+        store.replace_dataset(contents)
+        evidence.replace_evidence(contents)
+    return path
+
+
+@pytest.fixture
+def fresh_database(corrected_database, tmp_path) -> Path:
+    """A private copy, so the incidents one test opens never reach another test."""
+    copy = tmp_path / "platform.db"
+    shutil.copyfile(corrected_database, copy)
+    return copy

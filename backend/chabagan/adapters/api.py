@@ -4,22 +4,52 @@ Run it with:  uvicorn chabagan.adapters.api:app --port 8000
 """
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from pydantic import BaseModel
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException
 
 from chabagan.adapters.agent_config import AgentConfig, load_agent_config
 from chabagan.adapters.api_json import config_to_json, dataset_to_json, report_to_json
 from chabagan.adapters.attribution_json import attribution_to_json, observations_to_json, revision_to_json
+from chabagan.adapters.incident_json import (
+    decision_to_json,
+    event_to_json,
+    incident_summary_to_json,
+    incident_to_json,
+    roles_to_json,
+)
 from chabagan.adapters.reasoner_factory import build_reasoner
+from chabagan.adapters.roles_config import load_roles
+from chabagan.adapters.sqlite_audit import SqliteAuditStore
 from chabagan.adapters.sqlite_evidence import SqliteEvidenceStore
+from chabagan.adapters.sqlite_notifier import SqliteNotifier
 from chabagan.adapters.sqlite_store import SqliteMetricsStore
+from chabagan.adapters.system_clock import SystemClock
 from chabagan.adapters.yaml_config import load_slo_config
 from chabagan.core.attribution.attribute import attribute
 from chabagan.core.errors import ConfigError
+from chabagan.core.incidents import errors as refusals
+from chabagan.core.incidents.service import IncidentService
+from chabagan.core.incidents.service import Settings as CommandSettings
+from chabagan.core.incidents.service import Telemetry
 from chabagan.core.model import Dataset
 from chabagan.core.observe import observe
 from chabagan.core.ports import Reasoning
-from chabagan.settings import Settings
+from chabagan.settings import Settings, shipped_config
+
+# How each kind of refusal is answered (statement Section 12). The three 409s differ by code.
+REFUSAL_ANSWERS = [
+    (refusals.InvalidInput, 422, "INPUT_INVALID"),
+    (refusals.NotFound, 404, "NOT_FOUND"),
+    (refusals.NotPermitted, 403, "NOT_PERMITTED"),
+    (refusals.ConcurrentChange, 409, "CONCURRENT_CHANGE"),
+    (refusals.TransitionNotAllowed, 409, "WRONG_STATUS"),
+]
+
+
+class ReplayRequest(BaseModel):
+    dataset: str
+    actor: str
 
 
 class ApiError(Exception):
@@ -35,6 +65,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     store = SqliteMetricsStore(settings.database_path)
     evidence = SqliteEvidenceStore(settings.database_path)
     reasoners: dict[AgentConfig, Reasoning] = {}
+    notifier = SqliteNotifier(settings.database_path)
     app = FastAPI(title="CHA-BAGAN OPS AI")
 
     def configured_reasoner() -> Reasoning:
@@ -43,6 +74,21 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         if config not in reasoners:
             reasoners[config] = build_reasoner(config, settings)
         return reasoners[config]
+
+    def roles():
+        return load_roles(settings.roles_config_path or shipped_config("roles.yaml"))
+
+    incidents = IncidentService(
+        telemetry=Telemetry(metrics=store, logs=evidence, traces=evidence, changes=evidence),
+        audit=SqliteAuditStore(settings.database_path),
+        clock=SystemClock(),
+        listeners=[notifier],
+        settings=CommandSettings(
+            slo=lambda: load_slo_config(settings.slo_config_path),
+            roles=roles,
+            reasoning=configured_reasoner,
+        ),
+    )
 
     def stored_dataset(dataset_id: str) -> Dataset:
         found = store.get_dataset(dataset_id)
@@ -59,6 +105,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.exception_handler(ApiError)
     async def api_error(_request, error: ApiError):
         return JSONResponse(status_code=error.status, content=error.body)
+
+    @app.exception_handler(refusals.CommandRefused)
+    async def command_refused(_request, refusal: refusals.CommandRefused):
+        status, code = next((status, code) for kind, status, code in REFUSAL_ANSWERS if isinstance(refusal, kind))
+        return JSONResponse(status_code=status, content={"error": code, "message": refusal.message, "detail": refusal.detail})
 
     @app.exception_handler(RequestValidationError)
     async def invalid_input(_request, error: RequestValidationError):
@@ -121,6 +172,44 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         """The configuration history of a dataset, with author and message."""
         found = stored_dataset(dataset)
         return [revision_to_json(revision) for revision in evidence.config_revisions(found.id)]
+
+    @app.get("/api/services")
+    def list_services(dataset: str):
+        """The service directory: owning team and whether the service is on the edge request path."""
+        found = stored_dataset(dataset)
+        return [
+            {"id": entry.id, "owner": entry.owner, "edge_path": entry.edge_path}
+            for entry in store.service_directory(found.id)
+        ]
+
+    @app.get("/api/accounts")
+    def list_accounts():
+        """The demo accounts the role switcher offers, and what each role may do."""
+        return roles_to_json(roles())
+
+    @app.post("/api/replays")
+    def replay(body: ReplayRequest):
+        """Replay a stored dataset: the platform decides by itself whether it holds an incident."""
+        return [decision_to_json(decision) for decision in incidents.replay(body.dataset, body.actor)]
+
+    @app.get("/api/incidents")
+    def list_incidents(severity: str | None = None, status: str | None = None, service: str | None = None):
+        found = incidents.incidents(severity=severity, status=status, service=service)
+        return [incident_summary_to_json(incident) for incident in sorted(found, key=lambda item: item.id, reverse=True)]
+
+    @app.get("/api/incidents/{incident_id}")
+    def get_incident(incident_id: str):
+        return incident_to_json(incidents.incident(incident_id))
+
+    @app.get("/api/history/{entity_id}")
+    def get_history(entity_id: str):
+        """The decision history of an incident, a plan or an action."""
+        return [event_to_json(event) for event in incidents.history(entity_id)]
+
+    @app.get("/api/notifications")
+    def list_notifications():
+        """Pages, tickets, approval requests and escalations, newest first."""
+        return notifier.list()
 
     return app
 

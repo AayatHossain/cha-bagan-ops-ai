@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
-import { fetchAttribution, fetchDatasets, fetchObservation } from './api.js'
+import { fetchAccounts, fetchAttribution, fetchDatasets, fetchObservation, fetchSlo } from './api.js'
 import AttributeView from './components/AttributeView.jsx'
+import IncidentsView from './components/IncidentsView.jsx'
 import OtherServices from './components/OtherServices.jsx'
 import ServiceView from './components/ServiceView.jsx'
 import TopBar from './components/TopBar.jsx'
@@ -11,6 +12,8 @@ const REFRESH_MS = 5000
 
 // The stages that are built, and the backend call each one shows.
 const STAGE_LOADERS = { observe: fetchObservation, attribute: fetchAttribution }
+const INCIDENTS = 'incidents'
+const DEFAULT_ACTOR = 'sre-demo'
 
 export default function App() {
   const [datasets, setDatasets] = useState([])
@@ -18,6 +21,19 @@ export default function App() {
   const [stage, setStage] = useState(initialStage)
   const [loaded, setLoaded] = useState(null) // { key, report }
   const [error, setError] = useState('')
+  const [accounts, setAccounts] = useState([])
+  const [actor, setActor] = useState(() => localStorage.getItem('actor') ?? DEFAULT_ACTOR)
+  const [incidentId, setIncidentId] = useState(() => new URLSearchParams(window.location.search).get('incident'))
+  const [utcOffset, setUtcOffset] = useState('+00:00')
+
+  useEffect(() => {
+    fetchAccounts()
+      .then((found) => setAccounts(found.accounts))
+      .catch((problem) => setError(problem.message))
+    fetchSlo()
+      .then((slo) => setUtcOffset(slo.display_utc_offset))
+      .catch((problem) => setError(problem.message))
+  }, [])
 
   useEffect(() => {
     fetchDatasets()
@@ -31,7 +47,7 @@ export default function App() {
   // Re-fetch on a timer so an edit to config/slo.yaml shows up without a reload.
   const key = `${stage}:${datasetId}`
   useEffect(() => {
-    if (!datasetId) return undefined
+    if (!datasetId || stage === INCIDENTS) return undefined
     let cancelled = false
     const load = () =>
       STAGE_LOADERS[stage](datasetId)
@@ -50,10 +66,17 @@ export default function App() {
     }
   }, [datasetId, stage, key])
 
-  const show = (nextDataset, nextStage) => {
+  const show = (nextDataset, nextStage, nextIncident = null) => {
     setDatasetId(nextDataset)
     setStage(nextStage)
-    window.history.replaceState(null, '', `?dataset=${nextDataset}&stage=${nextStage}`)
+    setIncidentId(nextIncident)
+    const incidentPart = nextIncident ? `&incident=${nextIncident}` : ''
+    window.history.replaceState(null, '', `?dataset=${nextDataset}&stage=${nextStage}${incidentPart}`)
+  }
+
+  const chooseActor = (next) => {
+    setActor(next)
+    localStorage.setItem('actor', next)
   }
 
   const report = loaded?.key === key ? loaded.report : null
@@ -68,6 +91,9 @@ export default function App() {
         builtStages={Object.keys(STAGE_LOADERS)}
         onStage={(next) => show(datasetId, next)}
         refreshSeconds={REFRESH_MS / 1000}
+        accounts={accounts}
+        actor={actor}
+        onActor={chooseActor}
       />
       <main className="page">
         {error && (
@@ -80,7 +106,16 @@ export default function App() {
         )}
         {report && stage === 'observe' && <ObservePage report={report} />}
         {report && stage === 'attribute' && <AttributeView report={report} />}
-        {report && (
+        {stage === INCIDENTS && (
+          <IncidentsView
+            datasetId={datasetId}
+            actor={actor}
+            incidentId={incidentId}
+            onOpen={(id) => show(datasetId, INCIDENTS, id)}
+            utcOffset={utcOffset}
+          />
+        )}
+        {report && stage !== INCIDENTS && (
           <p className="footnote">
             Data reading: {READING_LABELS[report.dataset.reading] ?? report.dataset.reading} · evaluated at{' '}
             {localTime(report.evaluated_at, report.display_utc_offset)} · edit <code>config/slo.yaml</code> and this
@@ -113,5 +148,5 @@ function initialDatasetId(datasets) {
 
 function initialStage() {
   const requested = new URLSearchParams(window.location.search).get('stage')
-  return requested in STAGE_LOADERS ? requested : 'observe'
+  return requested in STAGE_LOADERS || requested === INCIDENTS ? requested : 'observe'
 }

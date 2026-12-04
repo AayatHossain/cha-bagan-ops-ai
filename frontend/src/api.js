@@ -1,9 +1,9 @@
 // Calls to the backend. Every failure becomes an Error with a readable message.
 
-async function getJson(path) {
+async function getJson(path, options) {
   let response
   try {
-    response = await fetch(path)
+    response = await fetch(path, options)
   } catch {
     throw new Error('Cannot reach the backend. Start it with: uvicorn chabagan.adapters.api:app --port 8000')
   }
@@ -24,3 +24,25 @@ export const fetchDatasets = () => getJson('/api/datasets')
 export const fetchObservation = (datasetId) => getJson(`/api/observe?dataset=${encodeURIComponent(datasetId)}`)
 
 export const fetchAttribution = (datasetId) => getJson(`/api/attribute?dataset=${encodeURIComponent(datasetId)}`)
+
+const sendJson = (method, path, body) =>
+  getJson(path, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+
+export const fetchAccounts = () => getJson('/api/accounts')
+
+export const fetchSlo = () => getJson('/api/slo')
+
+export const replayDataset = (datasetId, actor) => sendJson('POST', '/api/replays', { dataset: datasetId, actor })
+
+export const fetchIncidents = (filters) => {
+  const query = new URLSearchParams(Object.entries(filters).filter(([, value]) => value))
+  return getJson(`/api/incidents?${query}`)
+}
+
+export const fetchIncident = (incidentId) => getJson(`/api/incidents/${encodeURIComponent(incidentId)}`)
+
+export const postIncident = (incidentId, action, body) =>
+  sendJson('POST', `/api/incidents/${encodeURIComponent(incidentId)}/${action}`, body)
+
+export const patchIncident = (incidentId, body) =>
+  sendJson('PATCH', `/api/incidents/${encodeURIComponent(incidentId)}`, body)

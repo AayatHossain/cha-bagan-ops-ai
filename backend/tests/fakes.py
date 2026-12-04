@@ -1,5 +1,5 @@
 """In-memory stand-ins for the stores and for the model, so attribution can be tested on made-up telemetry."""
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from chabagan.core.attribution.reasoning import ReasoningResult, ReasoningTrace, ReasoningUnavailable
 from chabagan.core.model import DatasetContents
@@ -61,3 +61,16 @@ class ScriptedReasoner:
         if self._unavailable:
             raise ReasoningUnavailable(self._unavailable)
         return ReasoningResult(self._proposals, ReasoningTrace(reasoner="model", model="scripted", request="", response=""))
+
+
+class FixedClock:
+    """A clock that moves only when the test moves it."""
+
+    def __init__(self, now: datetime):
+        self.current = now
+
+    def now(self) -> datetime:
+        return self.current
+
+    def advance(self, **delta) -> None:
+        self.current += timedelta(**delta)

@@ -1,0 +1,22 @@
+# Demo accounts and what each role may do (statement Section 2).
+# The accounts are synthetic. Every history event records the account and role that acted.
+
+accounts:
+  - { id: sre-demo,      name: "SRE on call (demo)",          role: sre_on_call }
+  - { id: platform-demo, name: "Platform engineer (demo)",    role: platform_engineer }
+  - { id: owner-demo,    name: "Payments service owner (demo)", role: service_owner }
+  - { id: manager-demo,  name: "Engineering manager (demo)",  role: engineering_manager }
+  - { id: auto-agent,    name: "Cha-Bagan Ops (the platform)", role: machine }
+
+# Which roles hold each permission. The machine may replay telemetry and
+# propose, but it never confirms a cause or approves an action.
+permissions:
+  replay:          [sre_on_call, platform_engineer, machine]
+  confirm_cause:   [sre_on_call, platform_engineer, service_owner]
+  correct_cause:   [sre_on_call, platform_engineer, service_owner]
+  decline_cause:   [sre_on_call, platform_engineer, service_owner]
+  change_severity: [sre_on_call, engineering_manager]
+  approve_action:  [sre_on_call, platform_engineer]
+  reject_action:   [sre_on_call, platform_engineer, service_owner]
+  escalate:        [sre_on_call, platform_engineer, engineering_manager]
+  resume:          [sre_on_call, platform_engineer]

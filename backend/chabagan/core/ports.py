@@ -3,9 +3,10 @@
 The core depends on these interfaces only. Adapters implement them.
 """
 from datetime import datetime
-from typing import Protocol
+from typing import Protocol, Sequence
 
 from chabagan.core.attribution.reasoning import EvidencePacket, ReasoningResult
+from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.model import (
     CanaryRoute,
     ConfigRevision,
@@ -71,3 +72,39 @@ class Reasoning(Protocol):
     """
 
     def propose_attribution(self, packet: EvidencePacket) -> ReasoningResult: ...
+
+
+class Clock(Protocol):
+    """The time the platform records events at."""
+
+    def now(self) -> datetime:
+        """Timezone-aware, in UTC."""
+        ...
+
+
+class AuditStore(Protocol):
+    """The append-only history of every incident. Events are added, never changed or removed."""
+
+    def new_incident_id(self) -> str: ...
+
+    def append(self, events: Sequence[HistoryEvent], expected_count: int) -> list[HistoryEvent]:
+        """Add events after the incident's existing ones, all or none.
+
+        expected_count is how many events the writer read. If another write
+        came first, ConcurrentChange is raised and nothing is added.
+        """
+        ...
+
+    def incident_events(self, incident_id: str) -> list[HistoryEvent]: ...
+
+    def entity_events(self, entity_id: str) -> list[HistoryEvent]:
+        """Events about one incident, plan or action."""
+        ...
+
+    def all_events(self) -> list[HistoryEvent]: ...
+
+
+class Notification(Protocol):
+    """Listens to new history events and tells people: a page, a ticket, an approval request."""
+
+    def on_events(self, events: Sequence[HistoryEvent]) -> None: ...

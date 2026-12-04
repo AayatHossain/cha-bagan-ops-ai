@@ -13,4 +13,5 @@ reasoning:
     model: gpt-5.4-mini
     endpoint: https://api.openai.com/v1
     timeout_seconds: 30
+    max_calls_per_hour: 20        # paid calls; past this the rules read the evidence and findings wait for review
     reasoning_effort: low         # remove this line for a model that does not accept it

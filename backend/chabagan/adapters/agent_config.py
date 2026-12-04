@@ -18,6 +18,7 @@ class LlmConfig:
     endpoint: str
     timeout_seconds: float
     reasoning_effort: str | None  # only for models that accept it
+    max_calls_per_hour: int  # paid calls allowed in any hour; past it the rules read the evidence instead
 
 
 @dataclass(frozen=True)
@@ -52,6 +53,7 @@ def _llm(values: dict) -> LlmConfig:
             endpoint=(os.environ.get("LLM_ENDPOINT") or values["endpoint"]).rstrip("/"),
             timeout_seconds=float(values.get("timeout_seconds", 30)),
             reasoning_effort=values.get("reasoning_effort"),
+            max_calls_per_hour=int(values.get("max_calls_per_hour", 20)),
         )
     except (KeyError, TypeError, ValueError) as problem:
         raise ConfigError(f"reasoning.llm is incomplete: {problem}") from problem

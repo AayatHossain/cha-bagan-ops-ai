@@ -4,7 +4,18 @@ import { PLATFORM_READING, READING_LABELS } from '../readings.js'
 // Every stage is shown so the pipeline is visible; only the built ones can be opened.
 const STAGES = ['Observe', 'Attribute', 'Decide', 'Remediate', 'Verify']
 
-export default function TopBar({ datasets, datasetId, onChoose, stage, builtStages, onStage, refreshSeconds }) {
+export default function TopBar({
+  datasets,
+  datasetId,
+  onChoose,
+  stage,
+  builtStages,
+  onStage,
+  refreshSeconds,
+  accounts,
+  actor,
+  onActor,
+}) {
   return (
     <header className="topbar">
       <div className="topbar-inner">
@@ -14,6 +25,15 @@ export default function TopBar({ datasets, datasetId, onChoose, stage, builtStag
       </a>
 
       <nav className="stages" aria-label="Pipeline stages">
+        <button
+          type="button"
+          className={stage === 'incidents' ? 'pill pill-active' : 'pill pill-link'}
+          aria-current={stage === 'incidents' ? 'page' : undefined}
+          onClick={() => onStage('incidents')}
+        >
+          Incidents
+        </button>
+        <span className="stages-divider" aria-hidden="true" />
         {STAGES.map((name) => {
           const id = name.toLowerCase()
           if (!builtStages.includes(id)) {
@@ -43,6 +63,16 @@ export default function TopBar({ datasets, datasetId, onChoose, stage, builtStag
           <span className="live-dot" aria-hidden="true" />
           Live
         </span>
+        <label className="picker">
+          <span className="visually-hidden">Acting as</span>
+          <select className="select-narrow" value={actor} onChange={(event) => onActor(event.target.value)} title="Acting as: every action is recorded under this account">
+            {accounts.map((account) => (
+              <option key={account.id} value={account.id}>
+                {account.name}
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="picker">
           <span className="visually-hidden">Scenario</span>
           <select value={datasetId} onChange={(event) => onChoose(event.target.value)}>

@@ -59,6 +59,10 @@ class OpenAiReasoner:
         failed_at, problem = self._failures.get(request_hash, (None, ""))
         if failed_at is not None and time.monotonic() - failed_at < RETRY_AFTER_SECONDS:
             raise ReasoningUnavailable(problem)
+        limit = self._config.max_calls_per_hour
+        if self._cache.calls_in_last_hour() >= limit:
+            # Protects the API key from a runaway loop or a flood of replays.
+            raise ReasoningUnavailable(f"the limit of {limit} model calls per hour is reached (max_calls_per_hour)")
         try:
             answer = self._complete(evidence)
             parse_proposals(answer.response)
@@ -84,6 +88,7 @@ class OpenAiReasoner:
             body["reasoning_effort"] = config.reasoning_effort
         headers = {"Authorization": f"Bearer {self._api_key}"} if self._api_key else {}
 
+        self._cache.record_call()
         started = time.perf_counter()
         try:
             response = self._client.post(f"{config.endpoint}/chat/completions", json=body, headers=headers)

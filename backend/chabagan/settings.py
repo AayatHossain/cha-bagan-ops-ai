@@ -12,6 +12,7 @@ class Settings:
     slo_config_path: Path
     fixtures_dir: Path
     agent_config_path: Path | None = None  # None: the rules reasoner, with no model
+    roles_config_path: Path | None = None  # None: the shipped config/roles.yaml
     llm_api_key: str | None = None
 
     @classmethod
@@ -22,8 +23,14 @@ class Settings:
             slo_config_path=_path("CHABAGAN_SLO_CONFIG", "config/slo.yaml"),
             fixtures_dir=_path("CHABAGAN_FIXTURES", "fixtures"),
             agent_config_path=_path("CHABAGAN_AGENT_CONFIG", "config/agent.yaml"),
+            roles_config_path=_path("CHABAGAN_ROLES_CONFIG", "config/roles.yaml"),
             llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("OPENAI_API_KEY") or None,
         )
+
+
+def shipped_config(name: str) -> Path:
+    """A configuration file as shipped in the repository."""
+    return PROJECT_ROOT / "config" / name
 
 
 def _path(variable: str, default: str) -> Path:

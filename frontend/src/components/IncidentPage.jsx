@@ -1,0 +1,126 @@
+import { useCallback, useEffect, useState } from 'react'
+import { fetchIncident } from '../api.js'
+import { burnRate, count, localTime, percent } from '../format.js'
+import { CAUSE_STATES, severityKind, statusKind, statusLabel } from '../incidents.js'
+import HistoryTimeline from './HistoryTimeline.jsx'
+import IncidentCause from './IncidentCause.jsx'
+import Status from './Status.jsx'
+
+const REFRESH_MS = 5000
+
+// One incident, read from its stored history only: nothing here asks the model again.
+export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
+  const [incident, setIncident] = useState(null)
+  const [error, setError] = useState('')
+
+  const load = useCallback(
+    () =>
+      fetchIncident(incidentId)
+        .then((found) => {
+          setIncident(found)
+          setError('')
+        })
+        .catch((problem) => setError(problem.message)),
+    [incidentId],
+  )
+
+  useEffect(() => {
+    load()
+    const timer = setInterval(load, REFRESH_MS)
+    return () => clearInterval(timer)
+  }, [load])
+
+  return (
+    <section className="service">
+      <p>
+        <button type="button" className="link" onClick={onBack}>
+          ← All incidents
+        </button>
+      </p>
+      {error && (
+        <p className="notice notice-error" role="alert">
+          {error}
+        </p>
+      )}
+      {incident && (
+        <>
+          <IncidentHero incident={incident} utcOffset={utcOffset} />
+          <Detection incident={incident} />
+          <IncidentCause incident={incident} actor={actor} onChanged={load} />
+          <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
+        </>
+      )}
+    </section>
+  )
+}
+
+function IncidentHero({ incident, utcOffset }) {
+  return (
+    <div className="hero">
+      <div className="hero-text">
+        <p className="eyebrow">
+          {incident.id} · {incident.service} · replayed from <code>{incident.dataset_id}</code>
+        </p>
+        <h1 className="display incident-title">{incident.title}</h1>
+        <p className="badges">
+          <Status kind={statusKind(incident.status)} badge>
+            {statusLabel(incident.status)}
+          </Status>
+          <Status kind={severityKind(incident.severity)} badge>
+            {incident.severity ?? 'Severity not set'}
+          </Status>
+          <Status kind={incident.notify === 'page' ? 'critical' : 'neutral'} badge>
+            {incident.notify === 'page' ? 'Paged a human' : 'Ticket raised'}
+          </Status>
+        </p>
+        <p className="muted">
+          {CAUSE_STATES[incident.cause_state]} · opened {localTime(incident.opened_at, utcOffset)} · telemetry ends{' '}
+          {localTime(incident.telemetry_time, utcOffset)}
+          {incident.recurrence_of && <> · recurrence of {incident.recurrence_of}</>}
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Detection({ incident }) {
+  const indicator = incident.indicator
+  return (
+    <div className="card">
+      <div className="card-head">
+        <h2 className="display card-title">Why it was raised</h2>
+        <p>{incident.detection_reason}</p>
+      </div>
+      {indicator && (
+        <div className="panels">
+          <Panel title="User-visible error rate" value={percent(indicator.error_rate)}>
+            {count(indicator.user_visible_errors)} of {count(indicator.user_visible_total)} requests at {indicator.measured_at};
+            the dashboard number is {percent(indicator.raw_error_rate)}.
+          </Panel>
+          <Panel title="Burn rate" value={burnRate(indicator.burn_rate)}>
+            {indicator.fired_tiers.length
+              ? indicator.fired_tiers
+                  .map((tier) => `tier ${tier.tier} (${tier.long} and ${tier.short} ≥ ${tier.factor}×, ${tier.action})`)
+                  .join('; ')
+              : 'no ladder tier fired'}
+          </Panel>
+          <Panel title="Error budget left" value={percent(indicator.budget.remaining_fraction, 1)}>
+            {count(indicator.budget.consumed_requests)} failures counted against a budget of{' '}
+            {count(indicator.budget.budget_requests)}. Excluded:{' '}
+            {indicator.exclusions.map((rule) => `${rule.rule} ${count(rule.removed)}`).join(', ')}.
+          </Panel>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Panel({ title, value, children }) {
+  return (
+    <div className="panel">
+      <p className="panel-title">{title}</p>
+      <p className="panel-value display">{value}</p>
+      <p className="muted">{children}</p>
+    </div>
+  )
+}

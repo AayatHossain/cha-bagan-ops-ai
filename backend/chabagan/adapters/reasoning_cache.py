@@ -2,9 +2,11 @@
 
 The page polls every few seconds; without this each poll would be a paid
 model call. The key is a hash of the whole request, so any change to the
-evidence, the prompt or the model asks again.
+evidence, the prompt or the model asks again. Every paid call is also
+logged, so an hourly limit holds across restarts.
 """
 import sqlite3
+import time
 from contextlib import closing
 from dataclasses import dataclass
 from pathlib import Path
@@ -34,6 +36,7 @@ class SqliteReasoningCache:
                     seconds REAL NOT NULL
                 )"""
             )
+            connection.execute("CREATE TABLE IF NOT EXISTS model_calls (called_at REAL NOT NULL)")
 
     def get(self, request_hash: str) -> ModelAnswer | None:
         with closing(self._connect()) as connection:
@@ -49,6 +52,18 @@ class SqliteReasoningCache:
                 "INSERT OR REPLACE INTO model_answers VALUES (?, ?, ?, ?, ?, ?)",
                 (request_hash, answer.model, answer.response, answer.input_tokens, answer.output_tokens, answer.seconds),
             )
+
+    def record_call(self) -> None:
+        """Log one paid call, answered or not."""
+        with closing(self._connect()) as connection, connection:
+            connection.execute("INSERT INTO model_calls VALUES (?)", (time.time(),))
+
+    def calls_in_last_hour(self) -> int:
+        with closing(self._connect()) as connection:
+            (count,) = connection.execute(
+                "SELECT COUNT(*) FROM model_calls WHERE called_at > ?", (time.time() - 3600,)
+            ).fetchone()
+        return count
 
     def _connect(self) -> sqlite3.Connection:
         return sqlite3.connect(self._path)

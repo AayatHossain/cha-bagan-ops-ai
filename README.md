@@ -33,6 +33,30 @@ This version covers the first two stages:
 - **Declines** when the evidence is not enough, and names the evidence that is missing. It never blames the nearest service.
 - Picks the cause by how the failure works, not by which change is newest. No service name, record id or commit is written in the code.
 
+**Incidents**
+
+- **Replay** a scenario from the Incidents page. The platform runs Observe and Attribute on it and decides by itself whether it is an incident.
+  A firing ladder tier opens one (tiers 1–2 page a human, tiers 3–4 raise a ticket). A failing canary or a crashing pod opens one as a ticket even without budget burn.
+- Replaying the same failure while its incident is open adds to that incident instead of opening a duplicate.
+  The same failure after closure opens a new incident linked to the old one.
+- Each incident has one of the ten statuses of the statement. Only the allowed moves are possible; any other is refused and the incident keeps its status.
+- Every change is a **history event** (who, which role, when, the status move and a note). The incident is rebuilt from its events,
+  so the page and the history always agree. Everything is kept in SQLite and survives a refresh or a restart.
+- Unknown incidents, datasets and accounts are reported as not found, never swapped for a known one.
+
+## Demo roles
+
+Pick who you are acting as at the top of the page. Every action is recorded under that account.
+The accounts and what each role may do are in [config/roles.yaml](config/roles.yaml).
+
+| Account | Role | May |
+|---|---|---|
+| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, approve, escalate |
+| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, approve, escalate |
+| `owner-demo` | Service owner | confirm or correct a cause, reject an action |
+| `manager-demo` | Engineering manager | change severity, escalate |
+| `auto-agent` | The platform itself | replay and propose; it never confirms a cause or approves an action |
+
 ## Which reading we use
 
 The statement lets a team choose between the numbers as written in Part I and the corrected ones in Section 17.
@@ -61,13 +85,13 @@ The statement lets a team choose between the numbers as written in Part I and th
 - **What you can see:** the page shows the model's exact input and output, its account of each finding, and the result of every check.
 - **A limitation we saw:** the model once wrote a service name where a pod name belongs. The call-path check refused that proposal and the finding went to review.
 - Answers are cached by content, so the same evidence is sent to the model once. One scenario costs about 3,500 tokens in and 1,000 out.
+- At most `max_calls_per_hour` paid calls are made in any hour (20 by default, counted in the database so a restart does not reset it). Past that, the rules read the evidence and the findings wait for review.
 
 Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to `fault` to replay the organizers' faulty model outputs.
 
 ## Not built yet
 
-- The stages after Attribute: Decide, Remediate and Verify.
-- Incidents and their history. A cause is computed when the page asks for it; it is not yet saved, and an operator cannot yet confirm or correct it.
+- Confirming or correcting a cause, severity, the fix plan, applying a fix and verifying recovery (the next steps of the plan).
 
 ## Setup
 
@@ -132,10 +156,12 @@ CHABAGAN_FIXTURES=../regen python -m pytest
 ```
 backend/chabagan/core/       the rules and calculations (no framework, database or HTTP code)
 backend/chabagan/core/attribution/   failure modes, change history, the checks on a proposal and the cause decision
+backend/chabagan/core/incidents/     detection, the incident lifecycle, history events and the incident commands
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page
 config/slo.yaml              all SLO numbers
-config/agent.yaml            which reasoner is used: the model, the rules, or the fault replay
+config/agent.yaml            which reasoner is used, and the hourly limit on model calls
+config/roles.yaml            demo accounts and what each role may do
 fixtures/                    the organizers' scenario data
 ```
