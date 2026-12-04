@@ -96,7 +96,7 @@ def test_the_gate_names_each_guard_and_a_refusal_wins_over_a_hold():
     decision = run_gate(_action(), _context([_change(minutes_ago=5)], controllers=[argo]))
     assert decision.outcome == REFUSED
     assert [result.guard for result in decision.results] == [
-        "human-change", "emergency-change", "self-heal-controller", "idempotency", "blast-radius", "autonomy", "approval",
+        "human-change", "emergency-change", "self-heal-controller", "sync-window", "idempotency", "blast-radius", "autonomy", "approval",
     ]
 
 
@@ -104,3 +104,23 @@ def test_autonomy_guard_holds_below_l3_and_says_what_a_person_must_do():
     assert AutonomyGuard().check(_action(), _context(level="L3"), []).outcome == PASS
     assert "approves this exact action" in AutonomyGuard().check(_action(), _context(level="L2"), []).reason
     assert "only suggests" in AutonomyGuard().check(_action(), _context(level="L1"), []).reason
+
+
+def test_sync_window_guard_holds_while_a_deny_window_pauses_the_controller_and_self_heal_does_not_refuse():
+    from dataclasses import replace as changed
+
+    from chabagan.core.git_remediation.sync_windows import parse_windows
+    from chabagan.core.planning.guards import GIT, SyncWindowGuard
+
+    argo = SyncController("argocd", "mesh-app", "infra/mesh", True, 30)
+    window = parse_windows([{"controller": "argocd", "kind": "deny", "schedule": "0 1 * * *", "duration": "3h",
+                             "applications": ["mesh-app"], "timezone": "Asia/Dhaka"}])
+    paused = changed(_context(controllers=[argo]), sync_windows=window)  # NOW is 08:05 in Dhaka: outside the window
+    inside = changed(paused, now=datetime(2026, 12, 2, 20, 5, tzinfo=timezone.utc))  # 02:05 in Dhaka: inside it
+
+    assert SyncWindowGuard().check(_action(), paused, []).outcome == PASS
+    assert SyncWindowGuard().check(_action(), inside, []).outcome == HOLD
+    assert "merged fix applies only after" in SyncWindowGuard().check(_action(), changed(inside, route=GIT), []).reason
+    assert SelfHealGuard().check(_action(), inside, []).outcome == PASS  # the window pauses self-heal: no false refusal
+    assert SelfHealGuard().check(_action(), paused, []).outcome == REFUSE
+    assert SelfHealGuard().check(_action(), changed(paused, route=GIT), []).outcome == PASS  # Git fixes are applied, not fought

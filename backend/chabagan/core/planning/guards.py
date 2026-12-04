@@ -1,25 +1,30 @@
 """The safety gate (Chain of Responsibility): separate guards, in the order Section 19 gives.
 
-    human change in the hold time -> emergency commit -> self-healing controller
+    human change in the hold time -> emergency commit -> self-healing controller -> sync window
     -> idempotency -> blast radius -> autonomy -> approval
 
 Each guard answers on its own: pass, hold (a human must approve) or refuse (it
 must not run this way, even with approval). Every answer names its guard, so a
 refusal always says which rule stopped the action. A new guard is a new class
-in GUARDS; the others do not change. The sync-window guard joins the list in
-step 21.
+in GUARDS; the others do not change.
+
+An action goes either directly to the running cluster (out of band) or through
+Git, where the GitOps controller applies it itself (statement R11).
 """
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from typing import Callable, Protocol, Sequence
 
 from chabagan.core.attribution.changes import COMMIT, Change, live_changes
+from chabagan.core.git_remediation.reconcile import predict_revert
+from chabagan.core.git_remediation.sync_windows import SyncWindow, active_deny
 from chabagan.core.impact.blast_radius import CONFINED_SCOPES, DEPENDENCY, SERVICE
-from chabagan.core.model import LogLine, MetricSeries, SyncController
+from chabagan.core.model import ChangeRecord, LogLine, MetricSeries, SyncController
 from chabagan.core.planning.ladder import ESCALATE, IDEMPOTENT, Action
 from chabagan.core.planning.safety_config import SafetyConfig
 
 PASS, HOLD, REFUSE = "pass", "hold", "refuse"
+DIRECT, GIT = "direct", "git"  # how an action reaches the cluster
 ALLOWED, HELD, REFUSED = "allowed", "held", "refused"
 
 # Narrowest first. An action may not reach wider than the incident's own blast radius without approval.
@@ -48,6 +53,9 @@ class GateContext:
     incident_scope: str
     approvers: Sequence[str]  # the roles that may approve a held action
     autonomy: Callable[[str], str] = lambda step: "L3"  # the autonomy level of each ladder step on this incident
+    sync_windows: Sequence[SyncWindow] = ()  # the GitOps controllers' sync windows
+    route: str = DIRECT  # DIRECT: applied to the running cluster; GIT: merged, then applied by the GitOps controller
+    gitops_events: Sequence[ChangeRecord] = ()  # change records; the controllers' syncs and reconciles time a revert
 
     def live_changes_on(self, target: str) -> list[Change]:
         return [change for change in live_changes(self.changes, self.now) if change.object_ref == target and change.kind == COMMIT]
@@ -127,15 +135,47 @@ class SelfHealGuard:
         )
         if owner is None:
             return GuardResult(self.name, PASS, f"No self-healing controller owns {action.target}.")
-        within = f" within {owner.revert_within_seconds} seconds" if owner.revert_within_seconds else ""
+        if context.route == GIT:
+            return GuardResult(self.name, PASS, f"{owner.name} applies {owner.path} from Git: a fix through Git is applied by it, not fought.")
+        held = active_deny(context.sync_windows, owner.name, owner.app, context.now)
+        if held:
+            # Refusing here would be a false alarm: the controller cannot revert anything while the window holds it.
+            return GuardResult(
+                self.name, PASS,
+                f"{owner.name} self-heals {owner.path}, but a deny sync window pauses it until {held.ends.isoformat()}: "
+                "a direct change is not reverted before then. The sync-window check says what happens after.",
+            )
+        prediction = predict_revert(owner, context.gitops_events, context.now, context.sync_windows)
+        by = f" (by {prediction.by.isoformat()})" if prediction and prediction.by else ""
+        how = prediction.how if prediction else f"{owner.name} self-heals {owner.path}"
         return GuardResult(
             self.name,
             REFUSE,
-            f"{owner.name} (app {owner.app}) self-heals {owner.path} and reverts any out-of-band change{within}. "
-            f"A direct change to {action.target} would be undone and the two controllers would fight over it. "
+            f"{how}{by}. A direct change to {action.target} would be undone and the two controllers would fight over it. "
             "Change it through Git instead.",
             tuple(_contention_evidence(owner, action.target, context)),
         )
+
+
+class SyncWindowGuard:
+    name = "sync-window"
+
+    def check(self, action, context, earlier):
+        for owner in (item for item in context.controllers if action.repository and _owns(item, action.repository)):
+            held = active_deny(context.sync_windows, owner.name, owner.app, context.now)
+            if held is None:
+                continue
+            ends = held.ends.isoformat()
+            if context.route == GIT:
+                manual = "" if held.window.manual_sync else " and manual sync is off"
+                reason = f"A deny sync window holds {owner.name} until {ends}{manual}: a merged fix applies only after it closes."
+            else:
+                reason = (
+                    f"A deny sync window pauses {owner.name} until {ends}: a direct change holds until then, and the first sync "
+                    "after it puts Git's value back unless Git is fixed too."
+                )
+            return GuardResult(self.name, HOLD, reason)
+        return GuardResult(self.name, PASS, "No deny sync window holds the controller now.")
 
 
 class IdempotencyGuard:
@@ -190,6 +230,7 @@ GUARDS: tuple[Guard, ...] = (
     HumanChangeGuard(),
     EmergencyGuard(),
     SelfHealGuard(),
+    SyncWindowGuard(),
     IdempotencyGuard(),
     BlastRadiusGuard(),
     AutonomyGuard(),
@@ -211,7 +252,7 @@ def run_gate(action: Action, context: GateContext, guards: Sequence[Guard] = GUA
     return GateDecision(outcome, tuple(results))
 
 
-_OBJECT_GUARDS = {HumanChangeGuard.name, EmergencyGuard.name, SelfHealGuard.name}
+_OBJECT_GUARDS = {HumanChangeGuard.name, EmergencyGuard.name, SelfHealGuard.name, SyncWindowGuard.name}
 
 
 def _owns(controller: SyncController, repository: str) -> bool:
