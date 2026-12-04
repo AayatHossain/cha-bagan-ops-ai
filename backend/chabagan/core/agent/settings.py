@@ -30,6 +30,8 @@ class AgentSettings:
     budgets: Budgets = field(default_factory=Budgets)
     approval_timeout_minutes: float = 10
     injection_patterns: tuple[str, ...] = ()  # text that tries to instruct the agent; flagged, never followed
+    breaker_failures: int = 3  # model failures in a row before the circuit breaker opens
+    breaker_open_seconds: float = 60  # how long it stays open; the rules answer meanwhile
 
     def __post_init__(self):
         if self.policy not in POLICIES:

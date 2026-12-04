@@ -229,7 +229,7 @@ class AgentRunner:
 
     def _escalate(self, run: AgentRun, reason: str) -> AgentRun:
         steps = len(self.store.steps(run.id))
-        full = f"the agent's {reason}; it stopped and hands over with its trajectory ({run.id}, {steps} steps)."
+        full = f"agent budget: {reason}. The agent stopped and hands over with its trajectory ({run.id}, {steps} steps)."
         if self.incidents.escalate_for_platform(run.incident_id, full, [run.id]):
             return self._end(run, ESCALATED, full)
         return self._end(run, STOPPED, f"{full} The incident's status does not allow an escalation; a person should look now.")

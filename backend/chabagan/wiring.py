@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from typing import Callable
 
 from chabagan.adapters.agent_config import AgentConfig, load_agent_config, load_agent_settings
+from chabagan.adapters.circuit_breaker import BreakerPolicy, BreakerReasoning, CircuitBreaker
 from chabagan.adapters.fault_policy import FAULT, FaultPolicy
 from chabagan.adapters.llm_policy import LLM, LlmPolicy
 from chabagan.adapters.reasoning_cache import SqliteReasoningCache
@@ -55,10 +56,10 @@ def build_platform(settings: Settings) -> Platform:
     reasoners: dict[AgentConfig, Reasoning] = {}
 
     def configured_reasoner() -> Reasoning:
-        """config/agent.yaml is read on every call; one reasoner is kept per distinct setting."""
+        """config/agent.yaml is read on every call; one reasoner, behind its own breaker, is kept per distinct setting."""
         config = load_agent_config(settings.agent_config_path)
         if config not in reasoners:
-            reasoners[config] = build_reasoner(config, settings)
+            reasoners[config] = BreakerReasoning(build_reasoner(config, settings), _breaker(settings))
         return reasoners[config]
 
     incidents = IncidentService(
@@ -76,11 +77,17 @@ def build_platform(settings: Settings) -> Platform:
         ),
     )
     remediation = RemediationService(incidents, cluster=cluster, aftermath=cluster, outbox=audit)
-    runner = AgentRunner(incidents, remediation, agent_store, agent_store, lambda name: _policy(name, settings))
+    policy_breaker = _breaker(settings)  # one breaker for the agent's model, kept across runs
+    runner = AgentRunner(incidents, remediation, agent_store, agent_store, lambda name: _policy(name, settings, policy_breaker))
     return Platform(store, evidence, audit, notifier, cluster, incidents, remediation, configured_reasoner, agent_store, runner)
 
 
-def _policy(name: str, settings: Settings) -> AgentPolicy:
+def _breaker(settings: Settings) -> CircuitBreaker:
+    agent = load_agent_settings(settings.agent_config_path)
+    return CircuitBreaker(agent.breaker_failures, agent.breaker_open_seconds)
+
+
+def _policy(name: str, settings: Settings, breaker: CircuitBreaker) -> AgentPolicy:
     """A fresh policy for each run: the rules, the configured model, or the organizers' faulty outputs."""
     if name == FAULT:
         return FaultPolicy(settings.fixtures_dir / "agentic" / "llm-faults.json")
@@ -88,7 +95,7 @@ def _policy(name: str, settings: Settings) -> AgentPolicy:
         config = load_agent_config(settings.agent_config_path)
         if config.llm is None:
             return _Unavailable("no model is configured: set reasoning.adapter to llm in config/agent.yaml")
-        return LlmPolicy(config.llm, settings.llm_api_key, SqliteReasoningCache(settings.database_path))
+        return BreakerPolicy(LlmPolicy(config.llm, settings.llm_api_key, SqliteReasoningCache(settings.database_path)), breaker)
     return RulePolicy()
 
 

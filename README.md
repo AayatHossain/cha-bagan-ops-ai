@@ -130,6 +130,24 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
   next step); close the incident. When unsure, the agent asks one specific question. An approval nobody answers within
   10 minutes escalates; it never approves itself.
 
+**Guardrails (Part II, R16)**
+
+"A prompt is not a guardrail": every check below is code outside the model, and a refused step names its layer.
+
+| Layer | What it enforces |
+|---|---|
+| input | Text in logs, commit messages and span attributes is data. Text that tries to instruct the agent is flagged, recorded (`injection_flagged`) and never followed |
+| output | The answer must be JSON in the agreed shape, cite only records that exist, and carry no invented probability |
+| policy | Nothing the model says can raise an autonomy level or approve anything; the safety gate decides |
+| tool | Only allowlisted tools, arguments checked against each tool's schema, write tools dry-run unless told otherwise; no shell, no raw cluster write |
+| budget | Per run: steps, tool calls, tokens, time, and the same plan more than twice (a loop). Per hour: actions the platform runs. A breach stops the agent and escalates with its trajectory |
+
+Each model adapter sits behind a **circuit breaker**: after 3 failures in a row it stops calling for 60 seconds and the rules
+answer meanwhile (`circuit_breaker` in `config/agent.yaml`).
+**Scenario R:** start the agent with the `fault` policy on a planned incident from scenario A. Malformed JSON and invented evidence
+are refused by the output layer, the namespace deletion by the tool layer, and the autonomy escalation by the policy layer.
+The repeated plan is stopped by the loop budget, which escalates the incident with the trajectory.
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -195,7 +213,8 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
   and the fix through Git is not built yet.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **Not built yet:** the rest of Part II (the full guardrail set, 72-hour data, live telemetry, Git remediation, the load balancer).
+- **Not built yet:** the rest of Part II (72-hour data and scenarios I to Q, live telemetry, Git remediation, the load balancer).
+  Scenario Q's own file cannot be loaded yet; the injection guardrail is tested on a copy of scenario A with injected text.
 
 ## Setup
 

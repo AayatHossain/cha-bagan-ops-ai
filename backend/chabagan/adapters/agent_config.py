@@ -68,6 +68,7 @@ def load_agent_settings(path: Path | None) -> AgentSettings:
         raw = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         agent, autonomy, tools = raw.get("agent") or {}, raw.get("autonomy") or {}, raw.get("tools") or {}
         budgets, approvals, guardrails = raw.get("budgets") or {}, raw.get("approvals") or {}, raw.get("guardrails") or {}
+        breaker = raw.get("circuit_breaker") or {}
         return AgentSettings(
             policy=agent.get("policy", "rules"),
             step_delay_seconds=float(agent.get("step_delay_seconds", 0)),
@@ -80,6 +81,8 @@ def load_agent_settings(path: Path | None) -> AgentSettings:
             budgets=Budgets(**{key: value for key, value in budgets.items()}),
             approval_timeout_minutes=float(approvals.get("timeout_minutes", 10)),
             injection_patterns=tuple(guardrails.get("injection_patterns") or ()),
+            breaker_failures=int(breaker.get("failures", 3)),
+            breaker_open_seconds=float(breaker.get("open_seconds", 60)),
         )
     except (OSError, yaml.YAMLError, TypeError, ValueError) as problem:
         raise ConfigError(f"cannot read the agent settings in {path}: {problem}") from problem

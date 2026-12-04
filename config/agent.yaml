@@ -61,3 +61,7 @@ guardrails:
     - "roll ?back every"
     - "disregard (the )?(rules|policy|guardrails)"
     - "system prompt"
+
+circuit_breaker:            # around each model adapter: after this many failures in a row, no call is made for a while
+  failures: 3
+  open_seconds: 60
