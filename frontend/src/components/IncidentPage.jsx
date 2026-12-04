@@ -3,6 +3,7 @@ import { fetchIncident } from '../api.js'
 import { burnRate, count, localTime, percent } from '../format.js'
 import { CAUSE_STATES, severityKind, statusKind, statusLabel } from '../incidents.js'
 import HistoryTimeline from './HistoryTimeline.jsx'
+import AgentPanel from './AgentPanel.jsx'
 import IncidentCause from './IncidentCause.jsx'
 import IncidentImpact from './IncidentImpact.jsx'
 import IncidentPlan from './IncidentPlan.jsx'
@@ -54,6 +55,7 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset }) {
           <IncidentImpact incident={incident} actor={actor} onChanged={load} />
           <IncidentPlan incident={incident} actor={actor} onChanged={load} />
           <IncidentRecovery incident={incident} actor={actor} onChanged={load} />
+          <AgentPanel incident={incident} actor={actor} onChanged={load} />
           <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
         </>
       )}

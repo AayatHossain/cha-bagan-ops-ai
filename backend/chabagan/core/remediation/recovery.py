@@ -31,14 +31,12 @@ class Verification:
 
 
 def cause_removed(incident: Incident, cluster: Remediation) -> bool:
-    """Every field the cause changed is back to the value it had before."""
+    """No field still holds the value the cause set: rolled back, or set to an edited value a person chose."""
     cause = incident.cause
     if cause is None:
         return False
-    return all(
-        cluster.current_value(incident.dataset_id, cause["object"], field["field"]) == field["previous_value"]
-        for field in cause["fields"]
-    )
+    live = [cluster.current_value(incident.dataset_id, cause["object"], field["field"]) for field in cause["fields"]]
+    return all(value is not None and value != field["current_value"] for value, field in zip(live, cause["fields"]))
 
 
 def canary_drained(incident: Incident, cluster: Remediation) -> bool:

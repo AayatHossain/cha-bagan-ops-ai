@@ -112,6 +112,24 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
 - **Reopen** puts the incident back to attribution; the first closure stays in the history.
 - The platform's own status (`GET /api/health`) and history stay readable while a monitored service is fully down (scenario H).
 
+**The agent (Part II, R15)**
+
+- **Start the agent** on an incident. It works in a loop, observe → choose one tool → act through it → record the step,
+  using only typed tools: `query_metrics`, `query_logs`, `get_trace`, `list_changes`, `get_revision`, `propose_attribution`,
+  `propose_plan`, `ask_operator`, `apply_simulated_action` and `open_revert_pr`. Write tools dry-run unless told otherwise.
+  The agent never writes incident state; its tools call the same commands a person uses, through the same safety gate.
+- **Who chooses the next tool** is set in `config/agent.yaml` (`agent.policy`): `rules` (a fixed playbook, no model cost;
+  the AI reads the evidence inside `propose_attribution`), `llm` (the model chooses each step; one paid call per step, cached
+  and within the hourly limit), or `fault` (scenario R).
+- **Every step is kept** (what it saw, the tool and arguments, the result, each guardrail's decision, time and tokens),
+  and the page replays a run step by step.
+- **Autonomy levels** L0–L3 per action (`autonomy` in `config/agent.yaml`; a rollback is L2, a canary fall-back L3).
+  Only a person changes a level on an incident, with a reason. The same action held at L2 runs at L3 after the change.
+- **A person stays in charge:** confirm or correct the cause; approve, edit (kept as a correction) or reject a plan;
+  **take over** a running agent; press the **kill switch** (every incident drops to L0 and running agents stop before their
+  next step); close the incident. When unsure, the agent asks one specific question. An approval nobody answers within
+  10 minutes escalates; it never approves itself.
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -119,11 +137,11 @@ The accounts and what each role may do are in [config/roles.yaml](config/roles.y
 
 | Account | Role | May |
 |---|---|---|
-| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, plan, approve, run, escalate, resume, close |
-| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, plan, approve, run, escalate, resume, close |
-| `owner-demo` | Service owner | confirm or correct a cause, reject an action, reopen |
-| `manager-demo` | Engineering manager | change severity, escalate |
-| `auto-agent` | The platform itself | replay, propose causes and plans, run an allowed or approved action, measure the recovery; it never confirms a cause, approves an action or closes an incident |
+| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, plan, edit a plan, approve, run, escalate, resume, close, run or take over the agent, change autonomy, kill switch |
+| `platform-demo` | Platform engineer (mesh and GitOps owner) | the same as the SRE, except changing severity |
+| `owner-demo` | Service owner | confirm or correct a cause, reject an action, reopen, take over the agent |
+| `manager-demo` | Engineering manager | change severity, escalate, kill switch |
+| `auto-agent` | The platform itself (and its agent) | replay, propose causes and plans, run an action its autonomy level allows, measure the recovery; it never confirms a cause, approves an action, changes a level or closes an incident |
 
 ## Which reading we use
 
@@ -177,7 +195,7 @@ expected behaviour, labels every result implemented, measured, simulated or prop
 - **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
   and the fix through Git is not built yet.
 - **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
-- **Not built yet:** Part II (the agent and its guardrails, 72-hour data, live telemetry, the load balancer).
+- **Not built yet:** the rest of Part II (the full guardrail set, 72-hour data, live telemetry, Git remediation, the load balancer).
 
 ## Setup
 
@@ -258,6 +276,7 @@ backend/chabagan/core/incidents/     detection, the incident lifecycle, history 
 backend/chabagan/core/impact/        dependency graph, blast radius, retry amplification and severity
 backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
 backend/chabagan/core/remediation/   running an action once (command, outbox), measuring the recovery, closing
+backend/chabagan/core/agent/         the agent: tools, autonomy, guardrails, the rules policy and the run loop
 backend/chabagan/worker.py           the worker that applies queued actions
 backend/chabagan/prove_part1.py      runs A to H end to end and writes the evidence
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API

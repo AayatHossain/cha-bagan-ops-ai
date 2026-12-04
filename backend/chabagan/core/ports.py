@@ -5,6 +5,7 @@ The core depends on these interfaces only. Adapters implement them.
 from datetime import datetime
 from typing import Protocol, Sequence
 
+from chabagan.core.agent.trajectory import AgentRun, AgentStep
 from chabagan.core.attribution.reasoning import EvidencePacket, ReasoningResult
 from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.remediation.outbox import OutboxEntry
@@ -155,3 +156,37 @@ class Aftermath(Protocol):
         "canary"), or None when the action changed nothing that failed.
         """
         ...
+
+
+class TrajectoryStore(Protocol):
+    """Agent runs and every step they took. Steps are only added, so a run can be replayed step by step."""
+
+    def new_run(self, incident_id: str, policy: str, started_by: str, at: datetime) -> AgentRun: ...
+
+    def claim_queued(self) -> AgentRun | None:
+        """The oldest queued run, marked as running. Each run is claimed once."""
+        ...
+
+    def add_step(self, step: AgentStep) -> None: ...
+
+    def end_run(self, run_id: str, status: str, reason: str, at: datetime) -> None: ...
+
+    def request_stop(self, run_id: str, by: str) -> None:
+        """A person takes the run over: it stops before its next step."""
+        ...
+
+    def run(self, run_id: str) -> AgentRun | None: ...
+
+    def runs(self, incident_id: str) -> list[AgentRun]: ...
+
+    def steps(self, run_id: str) -> list[AgentStep]: ...
+
+
+class Controls(Protocol):
+    """The platform-wide kill switch, with who set it, when and why."""
+
+    def kill_switch(self) -> dict:
+        """{"on": bool, "by": ..., "role": ..., "at": ..., "reason": ...}"""
+        ...
+
+    def set_kill_switch(self, on: bool, by: str, role: str, reason: str, at: datetime) -> dict: ...

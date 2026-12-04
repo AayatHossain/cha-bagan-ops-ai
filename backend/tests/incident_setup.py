@@ -1,6 +1,7 @@
 """Builds the incident service over a real SQLite database, with a fixed clock and the shipped roles."""
 from datetime import datetime, timezone
 
+from chabagan.adapters.agent_config import load_agent_settings
 from chabagan.adapters.roles_config import load_roles
 from chabagan.adapters.safety_config import load_safety_config
 from chabagan.adapters.simulated_cluster import SimulatedCluster
@@ -20,10 +21,11 @@ WALL_START = datetime(2026, 12, 4, 9, 0, tzinfo=timezone.utc)
 SRE, PLATFORM_ENGINEER, OWNER, MANAGER, MACHINE = "sre-demo", "platform-demo", "owner-demo", "manager-demo", "auto-agent"
 
 
-def incident_service(database_path, config, reasoner=None, clock=None) -> IncidentService:
+def incident_service(database_path, config, reasoner=None, clock=None, kill_switch=None) -> IncidentService:
     store, evidence = SqliteMetricsStore(database_path), SqliteEvidenceStore(database_path)
     roles = load_roles(shipped_config("roles.yaml"))
     safety = load_safety_config(shipped_config("safety.yaml"))
+    agent = load_agent_settings(shipped_config("agent.yaml"))
     return IncidentService(
         telemetry=Telemetry(metrics=store, logs=evidence, traces=evidence, changes=evidence),
         audit=SqliteAuditStore(database_path),
@@ -34,6 +36,8 @@ def incident_service(database_path, config, reasoner=None, clock=None) -> Incide
             roles=lambda: roles,
             reasoning=lambda: reasoner or RuleReasoner(),
             safety=lambda: safety,
+            agent=lambda: agent,
+            kill_switch=kill_switch or (lambda: False),
         ),
     )
 

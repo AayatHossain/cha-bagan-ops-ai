@@ -26,3 +26,8 @@ permissions:
   verify:          [sre_on_call, platform_engineer, machine]
   close_incident:  [sre_on_call, platform_engineer]
   reopen:          [sre_on_call, platform_engineer, service_owner]
+  set_autonomy:    [sre_on_call, platform_engineer]
+  run_agent:       [sre_on_call, platform_engineer, machine]
+  take_over:       [sre_on_call, platform_engineer, service_owner]
+  kill_switch:     [sre_on_call, platform_engineer, engineering_manager]
+  edit_plan:       [sre_on_call, platform_engineer]

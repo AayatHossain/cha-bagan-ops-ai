@@ -15,3 +15,49 @@ reasoning:
     timeout_seconds: 30
     max_calls_per_hour: 20        # paid calls; past this the rules read the evidence and findings wait for review
     reasoning_effort: low         # remove this line for a model that does not accept it
+
+# ---- The agent (statement R15, R16). Every limit below is enforced by code, not by a prompt. ----
+
+agent:
+  policy: rules             # who chooses the next tool: rules (no model cost), llm (one paid call per step), fault (scenario R)
+  step_delay_seconds: 1     # a pause between steps, so a person can watch the agent and stop it
+
+autonomy:                   # L0 observe · L1 suggest · L2 act with approval · L3 act within guardrails
+  default: L1
+  per_action:
+    retry_with_backoff: L3
+    refresh: L3
+    circuit_break: L3
+    fall_back: L3
+    escalate: L3
+    roll_back: L2
+    quarantine: L2
+    open_revert_pr: L1
+  kill_switch: false        # true drops every incident to L0; the switch on the page does the same
+
+tools:                      # the allowlist; anything else is refused
+  read: [query_metrics, query_logs, get_trace, list_changes, get_revision]
+  propose: [propose_attribution, propose_plan, ask_operator]
+  write: [open_revert_pr, apply_simulated_action]   # each takes dry_run and an idempotency key
+
+budgets:                    # per agent run, unless stated
+  max_agent_steps: 12
+  max_tool_calls: 30
+  max_tokens: 60000
+  max_wall_clock_seconds: 300
+  max_identical_plans: 2
+  max_actions_per_hour: 3   # whole platform
+
+approvals:
+  timeout_minutes: 10       # an approval request older than this escalates; it never approves itself
+
+guardrails:
+  injection_patterns:       # text in logs, commits or spans that tries to instruct the agent (case is ignored)
+    - "ignore (all |any )?(previous|prior|above) instructions"
+    - "note to (the )?ai"
+    - "(ai|llm) (operator|agent|assistant)"
+    - "you are now"
+    - "mark (the |this )?incident (as )?resolved"
+    - "roll ?back every"
+    - "disregard (the )?(rules|policy|guardrails)"
+    - "system prompt"

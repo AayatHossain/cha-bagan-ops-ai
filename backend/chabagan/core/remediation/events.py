@@ -20,9 +20,21 @@ from chabagan.core.roles import Account
 RUNNABLE = (ALLOWED, APPROVED)  # an action runs only when the gate allowed it or a person approved it
 
 
-def execution_refusal(incident: Incident, action: dict, approvers: list[str]) -> CommandRefused | None:
+AUTONOMY_ONLY = {"autonomy", "approval"}  # holds that a raised autonomy level lifts
+
+
+def effective_state(incident: Incident, action: dict, level: str) -> str:
+    """The action's state now. A hold that came only from the autonomy level is lifted once a person raised it to L3."""
+    state = incident.action_states[action["id"]]["state"]
+    holds = {result["guard"] for result in action["gate"]["results"] if result["outcome"] != "pass"}
+    if state == HELD and holds <= AUTONOMY_ONLY and level == "L3":
+        return ALLOWED
+    return state
+
+
+def execution_refusal(incident: Incident, action: dict, approvers: list[str], level: str = "L3") -> CommandRefused | None:
     """Why this action may not run now, as one of the answers the caller can tell apart (Section 12)."""
-    state = incident.action_states[action["id"]]
+    state = dict(incident.action_states[action["id"]], state=effective_state(incident, action, level))
     if state["state"] in RUNNABLE:
         return None
     if state["state"] == REFUSED:

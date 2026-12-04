@@ -8,6 +8,9 @@ listeners (Observer); it never edits a stored record.
 """
 from dataclasses import dataclass
 from datetime import timedelta
+
+from chabagan.core.agent.autonomy import level_for
+from chabagan.core.agent.settings import LEVELS, AgentSettings
 from typing import Callable, Sequence
 
 from chabagan.core.attribution.attribute import AttributionReport, attribute
@@ -20,7 +23,8 @@ from chabagan.core.incidents import history as h
 from chabagan.core.incidents.cause_review import ALLOWED_IN, ATTRIBUTE, DECLINE, RETRY, CauseReview
 from chabagan.core.incidents.detection import detect
 from chabagan.core.incidents.draft import Draft
-from chabagan.core.incidents.errors import CauseNotConfirmed, NotFound
+from chabagan.core.incidents.errors import CauseNotConfirmed, InvalidInput, NotFound
+from chabagan.core.incidents.plan_edit import check_edit_fields, edited_plan
 from chabagan.core.incidents.history import HistoryEvent
 from chabagan.core.incidents.incident import CONFIRMED, CORRECTED, Incident, rebuild
 from chabagan.core.incidents.lifecycle import ALLOWED_MOVES, OPEN_STATUSES, Status, check_status
@@ -37,7 +41,7 @@ from chabagan.core.incidents.planning_events import (
     record_rejection,
     record_resume,
 )
-from chabagan.core.incidents.records import finding_record, indicator_record
+from chabagan.core.incidents.records import finding_record, indicator_record, reasoning_record
 from chabagan.core.incidents.replay import ReplayDecision, open_incident, record_attribution, record_replay_again
 from chabagan.core.incidents.severity_events import (
     check_severity_change,
@@ -49,7 +53,7 @@ from chabagan.core.indicator import user_visible
 from chabagan.core.model import Dataset
 from chabagan.core.observe import ObserveReport, ServiceObservation, observe
 from chabagan.core.planning.guards import GateContext, GateDecision, run_gate
-from chabagan.core.planning.ladder import Plan
+from chabagan.core.planning.ladder import LADDER, Plan
 from chabagan.core.planning.plan_builder import PlanInput, build_plan
 from chabagan.core.planning.safety_config import SafetyConfig
 from chabagan.core.remediation.outbox import OutboxEntry
@@ -57,11 +61,13 @@ from chabagan.core.ports import AuditStore, ChangeEvent, Clock, LogQuery, Metric
 from chabagan.core.roles import (
     APPROVE_ACTION,
     CHANGE_SEVERITY,
+    EDIT_PLAN,
     ESCALATE,
     PROPOSE_PLAN,
     REJECT_ACTION,
     REPLAY,
     RESUME,
+    SET_AUTONOMY,
     Account,
     Roles,
 )
@@ -69,6 +75,9 @@ from chabagan.core.slo_config import SloConfig
 
 
 DECISION_PERMISSIONS = {APPROVE: APPROVE_ACTION, REJECT: REJECT_ACTION, ESCALATE_DECISION: ESCALATE}
+DECISION_EVENTS = {h.ACTION_APPROVED, h.ACTION_REFUSED, h.INCIDENT_ESCALATED}  # a person or the platform answered
+AGENT_NOTES = {h.AGENT_STARTED, h.AGENT_STOPPED, h.INJECTION_FLAGGED}
+LEVELS_BY_STEP = tuple(step for step, _title in LADDER)
 # The statuses an incident may be escalated from.
 ESCALATABLE = {status for status, moves in ALLOWED_MOVES.items() if Status.ESCALATED in moves}
 
@@ -91,6 +100,8 @@ class Settings:
     roles: Callable[[], Roles]
     reasoning: Callable[[], Reasoning]
     safety: Callable[[], SafetyConfig]
+    agent: Callable[[], AgentSettings] = AgentSettings  # autonomy levels and limits from config/agent.yaml
+    kill_switch: Callable[[], bool] = lambda: False  # the switch a person presses on the page
 
 
 class IncidentService:
@@ -249,6 +260,97 @@ class IncidentService:
         self.commit(draft)
         return self.incident(incident_id)
 
+    # ---- Human controls over the platform's own actions (R15) ----
+
+    def set_autonomy(self, incident_id: str, actor: str, step: str, level: str, reason: str | None) -> Incident:
+        """A person changes how far the platform may act on one ladder step of this incident. The model never can."""
+        if step not in LEVELS_BY_STEP or level not in LEVELS:
+            raise InvalidInput(
+                "step must be a ladder step and level one of L0, L1, L2, L3.",
+                f"Steps: {', '.join(LEVELS_BY_STEP)}.",
+            )
+        if not (reason and reason.strip()):
+            raise InvalidInput("reason is required to change an autonomy level.", "Say why.")
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        roles.require(account, SET_AUTONOMY)
+        check_status(incident.status, set(OPEN_STATUSES), "change the autonomy level")
+
+        previous = self.autonomy_level(incident, step)
+        draft = self.draft_for(incident)
+        note = f"{account.id} set {step} from {previous} to {level}. Reason: {reason}"
+        draft.add(h.AUTONOMY_CHANGED, account, note, data={"step": step, "level": level, "previous": previous, "reason": reason})
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def edit_plan(self, incident_id: str, actor: str, plan_id: str, action_id: str, changes: dict, reason: str | None) -> Incident:
+        """A person changes an action's values before it runs. The edit is a correction, and the new plan is checked again."""
+        check_edit_fields(changes, reason)
+        incident = self.incident(incident_id)
+        roles = self.settings.roles()
+        account = roles.account(actor)
+        if incident.plan is None or incident.plan["id"] != plan_id:
+            raise NotFound("plan", plan_id, f"The incident's current plan is {incident.plan['id'] if incident.plan else 'none'}.")
+        number = 1 + sum(1 for event in incident.events if event.event_type == h.PLAN_PROPOSED)
+        plan, correction = edited_plan(incident.plan, action_id, changes, f"{incident.id}-P{number}")
+        roles.require(account, EDIT_PLAN)
+        check_status(incident.status, {Status.PLANNING, Status.AWAITING_APPROVAL}, "edit the plan")
+
+        context = self._gate_context(incident, roles, self._changes(incident.dataset_id))
+        gate = {action.id: run_gate(action, context) for action in plan.actions}
+        draft = self.draft_for(incident)
+        record_plan(draft, incident, plan, gate, account, roles.platform, correction={**correction, "reason": reason})
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def ask_operator(self, incident_id: str, question: str) -> Incident:
+        """The agent is unsure: it asks a person one specific question instead of guessing."""
+        incident = self.incident(incident_id)
+        platform = self.settings.roles().platform
+        draft = self.draft_for(incident)
+        draft.add(h.OPERATOR_QUESTION, platform, f"The agent asks: {question}", data={"question": question})
+        self.commit(draft)
+        return self.incident(incident_id)
+
+    def note_agent(self, incident_id: str, event_type: str, note: str, data: dict, account: Account | None = None) -> None:
+        """An agent run's start, end or a flagged injection. A note only: it never moves the incident."""
+        if event_type not in AGENT_NOTES:
+            raise InvalidInput(f"{event_type} is not an agent note.", "Agent runs only add notes to the history.")
+        incident = self.incident(incident_id)
+        draft = self.draft_for(incident)
+        draft.add(event_type, account or self.settings.roles().platform, note, data=data)
+        self.commit(draft)
+
+    def evidence_ids(self, dataset_id: str) -> set[str]:
+        """Every record id a claim may cite: metric series, log lines, spans, change events and revisions."""
+        revisions = {revision.id for revision in self.telemetry.changes.config_revisions(dataset_id)}
+        return {*self._record_ids(dataset_id), *(change.id for change in self._changes(dataset_id)), *revisions}
+
+    def escalate_for_platform(self, incident_id: str, reason: str, evidence: list[str]) -> bool:
+        """Automatic handling stopped (for example a budget breach). Returns False when the status does not allow it."""
+        incident = self.incident(incident_id)
+        if incident.status not in ESCALATABLE:
+            return False
+        draft = self.draft_for(incident)
+        draft.add(h.INCIDENT_ESCALATED, self.settings.roles().platform, f"Automatic handling stopped: {reason}",
+                  move_to=Status.ESCALATED, data={"reason": reason, "evidence": evidence})
+        self.commit(draft)
+        return True
+
+    def escalate_unanswered_approvals(self, now) -> list[str]:
+        """An approval request older than the timeout escalates. It never approves itself."""
+        timeout = timedelta(minutes=self.settings.agent().approval_timeout_minutes)
+        escalated = []
+        for incident in self.incidents(status=Status.AWAITING_APPROVAL.value):
+            asked = max((event.at for event in incident.events if event.event_type == h.APPROVAL_REQUESTED), default=None)
+            decided = max((event.at for event in incident.events if event.event_type in DECISION_EVENTS), default=None)
+            if asked and (decided is None or decided < asked) and now - asked > timeout:
+                minutes = int(timeout.total_seconds() // 60)
+                if self.escalate_for_platform(incident.id, f"no one answered the approval request within {minutes} minutes; it is never approved automatically.", []):
+                    escalated.append(incident.id)
+        return escalated
+
     # ---- Shared machinery for the command modules ----
 
     def draft_for(self, incident: Incident) -> Draft:
@@ -339,17 +441,39 @@ class IncidentService:
             ),
             safety,
         )
-        context = GateContext(
+        context = self._gate_context(incident, roles, changes)
+        return plan, {action.id: run_gate(action, context) for action in plan.actions}
+
+    def _gate_context(self, incident: Incident, roles: Roles, changes) -> GateContext:
+        dataset_id = incident.dataset_id
+        return GateContext(
             now=incident.telemetry_now(self.clock.now()),
-            safety=safety,
+            safety=self.settings.safety(),
             changes=changes,
             controllers=self.telemetry.changes.controllers(dataset_id),
             logs=self.telemetry.logs.log_lines(dataset_id),
             metrics=self.telemetry.metrics.metric_series(dataset_id),
-            incident_scope=scope,
+            incident_scope=(incident.blast_radius or {}).get("scope", SERVICE),
             approvers=roles.holders(APPROVE_ACTION),
+            autonomy=lambda step: self.autonomy_level(incident, step),
         )
-        return plan, {action.id: run_gate(action, context) for action in plan.actions}
+
+    def autonomy_level(self, incident: Incident, step: str) -> str:
+        """The level a ladder step has on this incident now: the kill switch, a person's change, then the config."""
+        return level_for(step, self.settings.agent(), incident.autonomy_overrides, self.settings.kill_switch())
+
+    def changes_of(self, dataset_id: str):
+        """Every change event of a dataset: commits and earlier remediations."""
+        return self._changes(dataset_id)
+
+    def propose_attribution_for(self, incident: Incident) -> tuple[Finding | None, dict]:
+        """Read the evidence again (the AI step) and return the lead finding. Nothing is written."""
+        report, attribution = self._analyse(self._dataset(incident.dataset_id))
+        observation = next(item for item in report.services if item.slo.service == incident.service)
+        found = next((item for item in attribution.services if item.service == incident.service), None)
+        if found is None:
+            return None, {}
+        return detect(observation, found.findings).lead, reasoning_record(found)
 
     def _changes(self, dataset_id: str):
         changes = self.telemetry.changes

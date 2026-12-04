@@ -11,6 +11,7 @@ from chabagan.core.planning.guards import (
     REFUSE,
     REFUSED,
     ApprovalGuard,
+    AutonomyGuard,
     BlastRadiusGuard,
     EmergencyGuard,
     GateContext,
@@ -43,8 +44,8 @@ def _action(idempotency=IDEMPOTENT, reversible=True, blast="dependency") -> Acti
     )
 
 
-def _context(changes=(), controllers=(), logs=(), metrics=(), scope="dependency") -> GateContext:
-    return GateContext(NOW, SAFETY, list(changes), list(controllers), list(logs), list(metrics), scope, ["sre_on_call"])
+def _context(changes=(), controllers=(), logs=(), metrics=(), scope="dependency", level="L3") -> GateContext:
+    return GateContext(NOW, SAFETY, list(changes), list(controllers), list(logs), list(metrics), scope, ["sre_on_call"], lambda step: level)
 
 
 def test_human_change_guard_holds_a_recent_human_change_and_passes_a_bot_or_old_one():
@@ -95,5 +96,11 @@ def test_the_gate_names_each_guard_and_a_refusal_wins_over_a_hold():
     decision = run_gate(_action(), _context([_change(minutes_ago=5)], controllers=[argo]))
     assert decision.outcome == REFUSED
     assert [result.guard for result in decision.results] == [
-        "human-change", "emergency-change", "self-heal-controller", "idempotency", "blast-radius", "approval",
+        "human-change", "emergency-change", "self-heal-controller", "idempotency", "blast-radius", "autonomy", "approval",
     ]
+
+
+def test_autonomy_guard_holds_below_l3_and_says_what_a_person_must_do():
+    assert AutonomyGuard().check(_action(), _context(level="L3"), []).outcome == PASS
+    assert "approves this exact action" in AutonomyGuard().check(_action(), _context(level="L2"), []).reason
+    assert "only suggests" in AutonomyGuard().check(_action(), _context(level="L1"), []).reason

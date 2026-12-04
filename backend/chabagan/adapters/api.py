@@ -26,6 +26,7 @@ from chabagan.core.incidents import errors as refusals
 from chabagan.core.incidents.cause_review import ATTRIBUTE, DECLINE, CauseReview
 from chabagan.core.model import Dataset
 from chabagan.core.observe import observe
+from chabagan.core.planning.ladder import LADDER
 from chabagan.core.remediation.service import ActionRequest
 from chabagan.settings import Settings
 from chabagan.wiring import build_platform
@@ -44,6 +45,7 @@ REFUSAL_ANSWERS = [
     (refusals.ApprovalRequired, 409, "APPROVAL_REQUIRED"),
     (refusals.RecentHumanChange, 409, "RECENT_HUMAN_CHANGE"),
     (refusals.VerificationRequired, 409, "VERIFICATION_REQUIRED"),
+    (refusals.AutonomyTooLow, 409, "AUTONOMY_TOO_LOW"),
 ]
 
 
@@ -108,6 +110,31 @@ class ActionBody(BaseModel):
     idempotency_key: str
     action: str | None = None
     target: str | None = None
+
+
+class AgentStartBody(BaseModel):
+    actor: str
+    policy: str | None = None  # rules, llm or fault; the configured one when left out
+
+
+class KillSwitchBody(BaseModel):
+    actor: str
+    on: bool
+    reason: str | None = None
+
+
+class AutonomyBody(BaseModel):
+    actor: str
+    step: str
+    level: str
+    reason: str | None = None
+
+
+class PlanEditBody(BaseModel):
+    actor: str
+    action_id: str
+    changes: dict[str, str]  # field -> the value the action should set instead
+    reason: str | None = None
 
 
 class ApiError(Exception):
@@ -246,7 +273,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/api/incidents/{incident_id}")
     def get_incident(incident_id: str):
-        return incident_to_json(incidents.incident(incident_id))
+        return incident_view(incidents.incident(incident_id))
 
     @app.post("/api/incidents/{incident_id}/attribution")
     def review_cause(incident_id: str, body: AttributionRequest):
@@ -300,6 +327,52 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @app.post("/api/incidents/{incident_id}/reopen")
     def reopen(incident_id: str, body: ActorRequest):
         return incident_to_json(remediation.reopen(incident_id, body.actor, body.reason))
+
+    def incident_view(incident) -> dict:
+        """The incident with the autonomy level of every ladder step and the kill switch, as the page needs them."""
+        return {
+            **incident_to_json(incident),
+            "autonomy": {step: incidents.autonomy_level(incident, step) for step, _title in LADDER},
+            "kill_switch": platform.agent_store.kill_switch(),
+        }
+
+    @app.post("/api/incidents/{incident_id}/agent")
+    def start_agent(incident_id: str, body: AgentStartBody):
+        """Start a bounded agent run. The worker runs it step by step; a person can take it over at any step."""
+        return platform.agent.start(incident_id, body.actor, body.policy).record()
+
+    @app.get("/api/incidents/{incident_id}/agent")
+    def agent_runs(incident_id: str):
+        """Every agent run on the incident, with its full trajectory, to replay step by step."""
+        incidents.incident(incident_id)
+        return {
+            "runs": [
+                {**run.record(), "steps": [step.record() for step in platform.agent_store.steps(run.id)]}
+                for run in platform.agent_store.runs(incident_id)
+            ]
+        }
+
+    @app.post("/api/agent/runs/{run_id}/takeover")
+    def take_over(run_id: str, body: ActorRequest):
+        return platform.agent.take_over(run_id, body.actor, body.reason).record()
+
+    @app.get("/api/agent/kill-switch")
+    def kill_switch():
+        return platform.agent_store.kill_switch()
+
+    @app.post("/api/agent/kill-switch")
+    def set_kill_switch(body: KillSwitchBody):
+        """On: every incident drops to L0 and running agents stop before their next step."""
+        return platform.agent.set_kill_switch(body.actor, body.on, body.reason)
+
+    @app.post("/api/incidents/{incident_id}/autonomy")
+    def set_autonomy(incident_id: str, body: AutonomyBody):
+        return incident_view(incidents.set_autonomy(incident_id, body.actor, body.step, body.level, body.reason))
+
+    @app.post("/api/incidents/{incident_id}/plans/{plan_id}/edit")
+    def edit_plan(incident_id: str, plan_id: str, body: PlanEditBody):
+        """A person changes an action's values; the edit is kept as a correction and checked by the gate again."""
+        return incident_view(incidents.edit_plan(incident_id, body.actor, plan_id, body.action_id, body.changes, body.reason))
 
     @app.get("/api/health")
     def health():

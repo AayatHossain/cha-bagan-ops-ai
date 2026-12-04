@@ -1,17 +1,17 @@
 """The safety gate (Chain of Responsibility): separate guards, in the order Section 19 gives.
 
     human change in the hold time -> emergency commit -> self-healing controller
-    -> idempotency -> blast radius -> approval
+    -> idempotency -> blast radius -> autonomy -> approval
 
 Each guard answers on its own: pass, hold (a human must approve) or refuse (it
 must not run this way, even with approval). Every answer names its guard, so a
 refusal always says which rule stopped the action. A new guard is a new class
-in GUARDS; the others do not change. The sync-window guard (step 21) and the
-autonomy guard (step 15) join the list later.
+in GUARDS; the others do not change. The sync-window guard joins the list in
+step 21.
 """
 from dataclasses import asdict, dataclass
 from datetime import datetime
-from typing import Protocol, Sequence
+from typing import Callable, Protocol, Sequence
 
 from chabagan.core.attribution.changes import COMMIT, Change, live_changes
 from chabagan.core.impact.blast_radius import CONFINED_SCOPES, DEPENDENCY, SERVICE
@@ -47,6 +47,7 @@ class GateContext:
     metrics: Sequence[MetricSeries]
     incident_scope: str
     approvers: Sequence[str]  # the roles that may approve a held action
+    autonomy: Callable[[str], str] = lambda step: "L3"  # the autonomy level of each ladder step on this incident
 
     def live_changes_on(self, target: str) -> list[Change]:
         return [change for change in live_changes(self.changes, self.now) if change.object_ref == target and change.kind == COMMIT]
@@ -159,6 +160,18 @@ class BlastRadiusGuard:
         )
 
 
+class AutonomyGuard:
+    name = "autonomy"
+
+    def check(self, action, context, earlier):
+        level = context.autonomy(action.step)
+        if level == "L3":
+            return GuardResult(self.name, PASS, "Autonomy L3: the platform may act within the guardrails.")
+        if level == "L2":
+            return GuardResult(self.name, HOLD, "Autonomy L2: it runs only after a person approves this exact action.")
+        return GuardResult(self.name, HOLD, f"Autonomy {level}: the platform only suggests; a person approves and runs it.")
+
+
 class ApprovalGuard:
     name = "approval"
 
@@ -179,6 +192,7 @@ GUARDS: tuple[Guard, ...] = (
     SelfHealGuard(),
     IdempotencyGuard(),
     BlastRadiusGuard(),
+    AutonomyGuard(),
     ApprovalGuard(),
 )
 

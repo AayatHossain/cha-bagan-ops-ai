@@ -75,3 +75,7 @@ class RecentHumanChange(CommandRefused):
 
 class VerificationRequired(CommandRefused):
     """An incident closes only after a recorded verification that the indicator recovered."""
+
+
+class AutonomyTooLow(CommandRefused):
+    """The platform asked to act above the autonomy level a person or the configuration allows."""

@@ -1,4 +1,4 @@
-"""The worker: applies queued actions from the outbox, one at a time.
+"""The worker: applies queued actions from the outbox, runs queued agent runs, and escalates approvals no one answered.
 
     python -m chabagan.worker
 
@@ -20,6 +20,8 @@ def run_forever(platform: Platform, stop: threading.Event, poll_seconds: float =
     while not stop.is_set():
         try:
             platform.remediation.run_pending()
+            platform.agent.run_queued()
+            platform.incidents.escalate_unanswered_approvals(platform.incidents.clock.now())
         except Exception as problem:  # the worker must outlive one bad entry; the entry is retried when stale
             print(f"worker: {type(problem).__name__}: {problem}", flush=True)
         stop.wait(poll_seconds)

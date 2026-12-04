@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { postIncident } from '../api.js'
 import ActionRuns from './ActionRuns.jsx'
+import PlanEditForm from './PlanEditForm.jsx'
 import Status from './Status.jsx'
 
 const OUTCOME_KINDS = { allowed: 'good', approved: 'good', held: 'review', refused: 'critical', rejected: 'critical' }
@@ -46,13 +47,20 @@ export default function IncidentPlan({ incident, actor, onChanged }) {
         )}
       </div>
       {incident.escalation && <Escalation incident={incident} busy={busy} onSend={send} />}
+      {plan?.correction && (
+        <p className="section">
+          Edited by a person from {plan.correction.edited_from}:{' '}
+          {plan.correction.changes.map((change) => `${change.field} ${change.planned} → ${change.edited}`).join(', ')}. Reason:{' '}
+          {plan.correction.reason}
+        </p>
+      )}
       {plan?.notes.map((note) => (
         <p key={note} className="section">
           {note}
         </p>
       ))}
       {plan?.actions.map((action) => (
-        <PlanAction key={action.id} incident={incident} action={action} busy={busy} onSend={send} />
+        <PlanAction key={action.id} incident={incident} action={action} actor={actor} busy={busy} onSend={send} onChanged={onChanged} />
       ))}
       {(canPlan || canEscalate) && (
         <div className="section actions">
@@ -79,7 +87,7 @@ export default function IncidentPlan({ incident, actor, onChanged }) {
   )
 }
 
-function PlanAction({ incident, action, busy, onSend }) {
+function PlanAction({ incident, action, actor, busy, onSend, onChanged }) {
   const state = incident.action_states[action.id]?.state ?? action.gate.outcome
   const stopping = action.gate.results.filter((result) => result.outcome !== 'pass')
   const pending = state === 'held' && incident.status === 'AWAITING_APPROVAL'
@@ -113,6 +121,9 @@ function PlanAction({ incident, action, busy, onSend }) {
           {state} by {incident.action_states[action.id].by}
           {incident.action_states[action.id].reason ? `: ${incident.action_states[action.id].reason}` : ''}
         </p>
+      )}
+      {action.edits.length > 0 && ['PLANNING', 'AWAITING_APPROVAL'].includes(incident.status) && (
+        <PlanEditForm incident={incident} action={action} actor={actor} onChanged={onChanged} />
       )}
       <ActionRuns incident={incident} action={action} state={state} busy={busy} onSend={onSend} />
       {pending && (

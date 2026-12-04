@@ -9,10 +9,11 @@ from dataclasses import dataclass
 from typing import Callable
 
 from chabagan.core.incidents.draft import Draft
-from chabagan.core.incidents.errors import CommandRefused, ConcurrentChange, InvalidInput, NotFound, VerificationRequired
+from chabagan.core.agent.autonomy import L2, L3
+from chabagan.core.incidents.errors import AutonomyTooLow, CommandRefused, ConcurrentChange, InvalidInput, NotFound, VerificationRequired
 from chabagan.core.incidents.incident import Incident
 from chabagan.core.incidents.lifecycle import Status, check_status
-from chabagan.core.incidents.planning_events import record_human_escalation
+from chabagan.core.incidents.planning_events import APPROVED, record_human_escalation
 from chabagan.core.incidents.service import IncidentService
 from chabagan.core.observe import observe
 from chabagan.core.planning.ladder import ESCALATE
@@ -77,9 +78,12 @@ class RemediationService:
 
         roles.require(account, EXECUTE_ACTION)
         try:
-            refusal = events.execution_refusal(incident, action, roles.holders(APPROVE_ACTION))
+            level = self.incidents.autonomy_level(incident, action["step"])
+            refusal = events.execution_refusal(incident, action, roles.holders(APPROVE_ACTION), level)
             if refusal is not None:
                 raise refusal
+            if account.is_machine:
+                self._check_autonomy(incident, action)
             check_status(incident.status, RUNNABLE_STATUSES, "run an action")
         except CommandRefused as refused:
             self._write(incident.id, lambda draft, _incident: events.record_refusal(draft, action["id"], refused, account))
@@ -106,6 +110,24 @@ class RemediationService:
             events.record_dispatch(draft, action, entry.key, account)
         self.incidents.commit(draft, [entry])  # the status change and the outbox entry, in one transaction
         return ActionAnswer(self.incidents.incident(incident.id), entry.key, replayed=False, outcome=entry.result)
+
+    def preview(self, incident: Incident, action_id: str, actor: str) -> dict:
+        """A dry run: would this action run for this caller now, and if not, why. Nothing is written."""
+        roles = self.incidents.settings.roles()
+        account = roles.account(actor)
+        action = _planned_action(incident, ActionRequest(actor, incident.plan["id"] if incident.plan else "", action_id, "preview"))
+        level = self.incidents.autonomy_level(incident, action["step"])
+        try:
+            refusal = events.execution_refusal(incident, action, roles.holders(APPROVE_ACTION), level)
+            if refusal is not None:
+                raise refusal
+            if account.is_machine:
+                self._check_autonomy(incident, action)
+            check_status(incident.status, RUNNABLE_STATUSES, "run an action")
+        except CommandRefused as refused:
+            return {"dry_run": True, "would_run": False, "autonomy": level, "why": refused.message}
+        changes = [f"{edit['field']}: {edit['current_value']} -> {edit['new_value']}" for edit in action.get("edits") or []]
+        return {"dry_run": True, "would_run": True, "autonomy": level, "would_change": changes, "target": action.get("target")}
 
     def run_pending(self, limit: int = 20) -> int:
         """The worker: apply waiting actions one by one. Returns how many it handled."""
@@ -205,6 +227,18 @@ class RemediationService:
         return self.incidents.incident(incident.id)
 
     # ---- Shared ----
+
+    def _check_autonomy(self, incident: Incident, action: dict) -> None:
+        """The platform acts on its own only up to the level a person or the configuration allows (L2 needs an approval)."""
+        level = self.incidents.autonomy_level(incident, action["step"])
+        approved = incident.action_states[action["id"]]["state"] == APPROVED
+        if level == L3 or (level == L2 and approved):
+            return
+        needs = "a person's approval of this exact action" if level == L2 else "a person to run it"
+        raise AutonomyTooLow(
+            f"{action['step']} is at autonomy {level} on {incident.id}: the platform may not run it on its own.",
+            f"It needs {needs}. A person can run it, or raise the level with a reason.",
+        )
 
     def _replay(self, incident: Incident, action: dict, earlier: OutboxEntry, account: Account) -> ActionAnswer:
         """The same key again: record it, apply nothing, and return the first outcome, whatever the status is now."""

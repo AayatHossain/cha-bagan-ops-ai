@@ -144,7 +144,7 @@ def test_g_refuses_to_fight_the_controller_and_escalates_with_the_contention(run
     target = incident.cause["object"]
     writers = [line for line in runs.service.telemetry.logs.log_lines(incident.dataset_id) if target in map(str, line.fields.values())]
 
-    assert roll_back["outcome"] == "refused" and roll_back["stopped_by"] == ["self-heal-controller"]
+    assert roll_back["outcome"] == "refused" and "self-heal-controller" in roll_back["stopped_by"]
     assert record.final_status == Status.ESCALATED.value and h.ACTION_EXECUTED not in _types(incident)
     assert len({line.service for line in writers}) == 2  # the GitOps controller and the platform
     assert {line.id for line in writers} <= set(incident.escalation["evidence"])

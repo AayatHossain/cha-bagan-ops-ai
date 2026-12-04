@@ -20,12 +20,24 @@ DECISIONS = (APPROVE, REJECT, ESCALATE_DECISION)
 APPROVED, REJECTED = "approved", "rejected"
 
 
-def record_plan(draft: Draft, incident: Incident, plan: Plan, gate: Mapping[str, GateDecision], account: Account, platform: Account) -> None:
+def record_plan(
+    draft: Draft,
+    incident: Incident,
+    plan: Plan,
+    gate: Mapping[str, GateDecision],
+    account: Account,
+    platform: Account,
+    correction: dict | None = None,
+) -> None:
     move = Status.PLANNING if incident.status is Status.ATTRIBUTED else None
-    note = f"{account.id} proposed plan {plan.id}: " + "; ".join(
+    verb = f"edited plan {correction['edited_from']} into" if correction else "proposed plan"
+    note = f"{account.id} {verb} {plan.id}: " + "; ".join(
         f"{action.level}. {action.step} ({gate[action.id].outcome})" for action in plan.actions
     )
-    draft.add(h.PLAN_PROPOSED, account, note, move_to=move, entity_id=plan.id, data={"plan": plan_record(plan, gate)})
+    if correction:
+        note += f". Correction: {_changes_text(correction)}. Reason: {correction['reason']}"
+    data = {"plan": {**plan_record(plan, gate), "correction": correction}}
+    draft.add(h.PLAN_PROPOSED, account, note, move_to=move, entity_id=plan.id, data=data)
 
     for action in plan.actions:
         decision = gate[action.id]
@@ -34,7 +46,7 @@ def record_plan(draft: Draft, incident: Incident, plan: Plan, gate: Mapping[str,
     held = [action for action in plan.actions if gate[action.id].outcome == HELD]
     for index, action in enumerate(held):
         reasons = " ".join(result.reason for result in gate[action.id].stopping)
-        move_to = Status.AWAITING_APPROVAL if index == 0 else None
+        move_to = Status.AWAITING_APPROVAL if index == 0 and draft.status is not Status.AWAITING_APPROVAL else None
         draft.add(h.APPROVAL_REQUESTED, platform, f"{action.title}: held. {reasons}", move_to=move_to, entity_id=action.id)
 
     escalation = _escalation_reason(plan, gate)
@@ -104,6 +116,10 @@ def record_resume(draft: Draft, incident: Incident, reason: str | None, account:
     if reason:
         note += f" Reason: {reason}"
     draft.add(h.STATUS_CHANGED, account, note, move_to=Status.PLANNING, data={"resumed": True, "reason": reason})
+
+
+def _changes_text(correction: dict) -> str:
+    return ", ".join(f"{change['field']} {change['planned']} -> {change['edited']}" for change in correction["changes"])
 
 
 def _record_gate_refusal(draft: Draft, action_id: str, decision: GateDecision, platform: Account) -> None:

@@ -53,6 +53,8 @@ def incident_to_json(incident: Incident) -> dict:
         "verifications": incident.verifications,
         "recovery_verified": incident.recovery_verified,
         "closures": incident.closures,
+        "autonomy_overrides": incident.autonomy_overrides,
+        "agent_notes": incident.agent_notes,
         "indicator": incident.indicator,
         "findings": incident.findings,
         "lead": incident.lead,

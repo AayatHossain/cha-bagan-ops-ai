@@ -21,6 +21,11 @@ INCIDENT_ESCALATED = "incident_escalated"
 # Ours, for moves the thirteen do not name.
 STATUS_CHANGED = "status_changed"  # a move with no other event, such as "attribution started"
 ACTION_APPROVED = "action_approved"  # a named human approved an action held by the safety gate
+AUTONOMY_CHANGED = "autonomy_changed"  # a person changed how far the platform may act on its own
+AGENT_STARTED = "agent_started"  # a bounded agent run began on the incident
+AGENT_STOPPED = "agent_stopped"  # the run ended: finished, waiting for a person, taken over, kill switch or budget
+OPERATOR_QUESTION = "operator_question"  # the agent was unsure and asked a person one specific question
+INJECTION_FLAGGED = "injection_flagged"  # text in the evidence tried to instruct the agent; it was treated as data
 
 
 @dataclass(frozen=True)

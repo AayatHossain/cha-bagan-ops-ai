@@ -79,7 +79,8 @@ def test_once_the_hold_time_has_passed_the_same_rollback_may_run(service, clock)
 
     roll_back = _action(service.propose_plan(incident_id, SRE), ROLL_BACK)
 
-    assert roll_back["gate"]["outcome"] == "allowed"
+    # The human-change hold is gone; only the autonomy level (L2 for a rollback) still asks for a person.
+    assert set(_stopping(roll_back)) == {"autonomy", "approval"}
 
 
 def test_an_emergency_change_by_a_human_22_minutes_ago_is_held_for_both_reasons(service):

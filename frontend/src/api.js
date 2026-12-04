@@ -46,3 +46,14 @@ export const postIncident = (incidentId, action, body) =>
 
 export const patchIncident = (incidentId, body) =>
   sendJson('PATCH', `/api/incidents/${encodeURIComponent(incidentId)}`, body)
+
+export const fetchAgentRuns = (incidentId) => getJson(`/api/incidents/${encodeURIComponent(incidentId)}/agent`)
+
+export const startAgent = (incidentId, actor, policy) => postIncident(incidentId, 'agent', { actor, policy: policy || null })
+
+export const takeOverRun = (runId, actor, reason) => sendJson('POST', `/api/agent/runs/${encodeURIComponent(runId)}/takeover`, { actor, reason })
+
+export const setKillSwitch = (actor, on, reason) => sendJson('POST', '/api/agent/kill-switch', { actor, on, reason })
+
+export const editPlan = (incidentId, planId, body) =>
+  sendJson('POST', `/api/incidents/${encodeURIComponent(incidentId)}/plans/${encodeURIComponent(planId)}/edit`, body)

@@ -54,6 +54,8 @@ class Incident:
     verifications: list[dict] = field(default_factory=list)  # every measurement after an action
     recovery_verified: bool = False  # the latest action was followed by a measured recovery
     closures: list[dict] = field(default_factory=list)  # every closure, kept when the incident is reopened
+    autonomy_overrides: dict[str, str] = field(default_factory=dict)  # ladder step -> level, set by a person
+    agent_notes: list[dict] = field(default_factory=list)  # the agent's questions and flagged injections
     events: list[HistoryEvent] = field(default_factory=list)
 
     @property
@@ -114,6 +116,10 @@ def _apply(incident: Incident, event: HistoryEvent) -> None:
         incident.recovery_verified = False
     elif event.event_type == h.ACTION_REPLAYED:
         incident.replays.append({**data, "at": event.at.isoformat()})
+    elif event.event_type == h.AUTONOMY_CHANGED:
+        incident.autonomy_overrides[data["step"]] = data["level"]
+    elif event.event_type in (h.OPERATOR_QUESTION, h.INJECTION_FLAGGED):
+        incident.agent_notes.append({"type": event.event_type, "note": event.note, "at": event.at.isoformat(), **data})
     elif event.event_type == h.INCIDENT_RESOLVED:
         incident.closures.append({**data, "by": event.actor, "at": event.at.isoformat()})
     if "verification" in data:

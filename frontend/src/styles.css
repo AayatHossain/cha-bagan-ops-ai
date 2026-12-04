@@ -964,3 +964,14 @@ select.select-narrow {
 .run .button {
   justify-self: start;
 }
+
+.result {
+  margin: 0;
+  max-height: 260px;
+  overflow: auto;
+  padding: 8px 10px;
+  border-radius: var(--radius-key);
+  background: var(--page, #f1f2f4);
+  font: 12px/1.45 Consolas, monospace;
+  white-space: pre-wrap;
+}
