@@ -2,13 +2,27 @@
 
 An incident platform for the Kolapata Pay service mesh, built for the AI Builders Hackathon 2026.
 
-It follows one pipeline: **Observe → Attribute → Decide → Remediate → Verify**. All five stages of Part I are built:
+It follows one pipeline: **Observe → Attribute → Decide → Remediate → Verify**. Part I and Part II are built:
 
 - **Observe** answers "is the service really failing for users, and how fast?"
 - **Attribute** answers "what exactly caused it?" An AI model reads the evidence and proposes the cause; fixed rules check the proposal, and a person confirms.
 - **Decide** answers "how bad is it, and is it safe to fix?" Severity and blast radius, then a fix plan checked by a safety gate.
 - **Remediate** runs an allowed or approved fix once, on a simulated cluster, with an audit record.
 - **Verify** measures the traffic after the fix; only a measured recovery lets a person close the incident.
+
+Part II adds:
+- 72-hour SLOs and cause-finding over four change sources;
+- fixes through Git;
+- a bounded agent behind code guardrails;
+- real telemetry through an OpenTelemetry Collector;
+- the platform watching itself;
+- two API copies behind a load balancer.
+
+**Documents:**
+- [docs/EVIDENCE.md](docs/EVIDENCE.md): the rules of evidence, with every result and its raw run.
+- [docs/PATTERNS.md](docs/PATTERNS.md): the architecture check.
+- [docs/adr/](docs/adr/): the decisions.
+- [docs/C4.md](docs/C4.md): the context and container diagrams.
 
 ## What works now
 
@@ -349,11 +363,34 @@ incident; the action still runs exactly once ([docs/evidence/chaos-run.md](docs/
 - **C, D and E are not attributed to a change.** The evidence supports nothing more, so they wait for a person's review.
 - **G:** the direct rollback is refused because the GitOps controller would undo it; the fix goes through Git instead.
   The 0.7% ↔ 14% flap is not measured.
-- **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
+- **Part I recovery** needs one measured window at or below 1.0× burn. The hold period applies to Part II data (R12).
+- **The GitOps controller is modelled.** The Git repository is a real local stand-in for `infra/mesh`, but the sync into the
+  cluster, and alert 3's controller, are simulated.
+- **Part I data is read from the stored files**, also with `source: live`: the telemetry stack holds no request rows.
 - **The Git fix's verify step** checks that Git and the cluster hold the planned values. The two-part check reads the replayed
   data, so after an action on Part II data there is no new telemetry to measure. Only daily sync-window schedules are read.
 - **M's retries are not measured:** the data has no retry counter, so "a retry storm" is the likely reading, not a measured one.
 - **The expected answers for I to Q** are our reading of the statement; the organizers withhold the official ones.
+
+## External dependencies
+
+| What | Version | Why | Needed for |
+|---|---|---|---|
+| Python | 3.13 | the backend | always |
+| Node.js | 24 | the web page | always |
+| FastAPI, uvicorn, PyYAML, httpx | pinned in `backend/requirements.txt` | API, config, HTTP clients | always |
+| OpenTelemetry SDK and exporters, prometheus-client | pinned in `backend/requirements.txt` | the platform's own telemetry (R13) | always (sends nothing if the Collector is absent) |
+| React, Vite, oxlint | `frontend/package.json` | the page and its lint check | always |
+| OpenAI-compatible model API | `gpt-5.4-mini` in `config/agent.yaml` | the AI step | optional: without a key the rules answer |
+| OpenTelemetry Collector, Prometheus, Loki, Tempo | 0.111.0, 2.54.1, 3.2.0, 2.6.0 | real telemetry (R7, R9, R13) | optional: `python stack/fetch.py` |
+| nginx | 1.27.2 | the load balancer (R17) | optional: `python stack/fetch.py` |
+| git | any recent | the Git fix (R11) | the Git fix only |
+
+## Attribution
+
+- The problem statement, the scenario fixtures (`fixtures/`), the fixture generator and the reference telemetry stack come
+  from the organizers' repository (`pset_final`). Our `stack/config/` files adapt their Collector pipeline and nginx template.
+- The telemetry stack and nginx are open-source projects, used as released (Apache-2.0, AGPL-3.0 and BSD licences).
 
 ## Setup
 
@@ -473,22 +510,23 @@ CHABAGAN_FIXTURES=../regen python -m pytest
 ## Project layout
 
 ```
-backend/chabagan/core/       the rules and calculations (no framework, database or HTTP code)
-backend/chabagan/core/attribution/   failure modes, change history, the checks on a proposal and the cause decision
-backend/chabagan/core/incidents/     detection, the incident lifecycle, history events and the incident commands
-backend/chabagan/core/impact/        dependency graph, blast radius, retry amplification and severity
-backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
-backend/chabagan/core/remediation/   running an action once (command, outbox), measuring the recovery, closing
-backend/chabagan/core/agent/         the agent: tools, autonomy, guardrails, the rules policy and the run loop
-backend/chabagan/core/counter_slo/   SLOs over one-minute counters: increases, the minute-by-minute ladder, export
-backend/chabagan/worker.py           the worker that applies queued actions
-backend/chabagan/prove_part1.py      runs A to H end to end and writes the evidence
-backend/chabagan/adapters/   fixture readers (Part I and Part II), SQLite, YAML config, the model client, HTTP API
-backend/tests/               acceptance, attribution, config, architecture and API tests
-frontend/src/                the React page
-config/slo.yaml              all SLO numbers
-config/agent.yaml            which reasoner is used, and the hourly limit on model calls
-config/roles.yaml            demo accounts and what each role may do
-config/safety.yaml           when the platform may act on its own: hold time, emergency pattern, who is a person
-fixtures/                    the organizers' scenario data
+backend/chabagan/core/                the rules and decisions (no framework, database, model or HTTP code)
+  attribution/, counter_attribution/  finding the cause: Part I request rows, Part II counters over four change sources
+  incidents/                          detection, the lifecycle, history events and the incident commands
+  impact/, planning/                  blast radius and severity; the recovery ladder, the plan and the safety gate
+  remediation/, verification/         running an action once (command, outbox); cause removed vs symptom resolved
+  git_remediation/                    the Git fix as a Saga: field-level revert, sync windows, reconcile timing
+  counter_slo/                        SLOs over one-minute counters
+  agent/                              the agent: tools, autonomy, guardrails, the rules policy and the run loop
+  learning/                           calibration, the post-incident review, corrections reused
+  serving/, self_watch/               readiness; the platform's own SLO, alerts and dashboard figures
+backend/chabagan/adapters/            fixture readers, SQLite stores, live Prometheus/Loki/Tempo, Git, the model client, HTTP API
+backend/chabagan/wiring.py            the one place adapters are chosen, from config/
+backend/chabagan/worker.py            the worker that applies queued actions
+backend/tests/                        unit, contract, scenario and architecture tests
+frontend/src/                         the React page
+config/                               every number and switch: slo, agent, roles, safety, telemetry, remediation, serving
+stack/                                the telemetry stack and the load balancer as plain programs, the replay tool, the proofs
+docs/                                 evidence, architecture check, decisions (adr/), C4 diagrams
+fixtures/                             the organizers' scenario data
 ```

@@ -1,6 +1,6 @@
 # Rules of evidence
 
-This page lists what the platform does for Part I and how each claim can be checked again.
+This page lists what the platform does for Part I and Part II, and how each claim can be checked again.
 Raw results live next to it in [evidence/](evidence/).
 
 ## Labels
@@ -20,13 +20,16 @@ Raw results live next to it in [evidence/](evidence/).
 | Backend | Python 3.13, FastAPI, SQLite (Python's built-in `sqlite3`), PyYAML, httpx; exact versions in `backend/requirements.txt` |
 | Frontend | Node 24, React 19, Vite 8 (`frontend/package.json`) |
 | AI | OpenAI `gpt-5.4-mini` through the Chat Completions API, strict JSON schema output. Answers are cached in SQLite; at most 20 paid calls per hour |
-| Cluster | **None.** Actions change a simulated cluster kept in SQLite (`adapters/simulated_cluster.py`) |
+| Cluster | **None.** Actions change a simulated cluster kept in SQLite (`adapters/simulated_cluster.py`), directly or through a local Git repository (`adapters/gitops_cluster.py`) |
+| Telemetry stack | Plain programs, no Docker ([ADR 0006](adr/0006-native-telemetry-stack.md)): OpenTelemetry Collector contrib 0.111.0, Prometheus 2.54.1, Loki 3.2.0, Tempo 2.6.0; nginx 1.27.2 for R17. Downloaded and checksum-verified by `stack/fetch.py` (nginx publishes no checksum) |
 
 ## Workload
 
 - The organizers' corrected fixtures (Section 17 reading), scenarios A to H, seed **20261203**: 30,000 requests per scenario,
   100 requests per second over a 5-minute window, with metrics, logs, spans and change history.
 - The same scenarios regenerated with seed **4242** (`python pset_final/tools/make_fixtures.py --seed 4242`).
+- Part II: the organizers' advanced fixtures, scenarios I to Q and ten variants, 72 hours of one-minute counters each, with
+  OTLP traces and logs and changes from four sources. Scenario R's faulty model outputs (`fixtures/agentic/`).
 - A **renamed** copy of the corrected fixtures (`backend/tests/renamed_fixtures.py`): every service name, commit, record id,
   person's e-mail domain and repository path changed.
 
@@ -37,6 +40,14 @@ cd backend
 python -m pytest -q                       # every test, shipped fixtures
 python -m chabagan.prove_part1            # A to H from replay to the end; writes docs/evidence/part1-run.*
 CHABAGAN_FIXTURES=<folder made with --seed 4242> python -m pytest -q tests/test_part1_scenarios.py
+
+# Part II on the real stack (from the repository root)
+python stack/fetch.py && python stack/telemetry.py start
+python stack/replay.py I   # and each scenario and variant
+python stack/prove_r7.py         # R7, R9: live vs stored, injected faults, split sampler, Collector outage
+python stack/prove_alerts.py     # R13: the three alerts and the dead-man's switch fire and clear
+python stack/prove_r17.py        # R17: one API copy killed mid-incident
+python stack/prove_chaos.py      # Section 19: worker, Collector and model down mid-incident
 ```
 
 ## Raw results
@@ -45,7 +56,12 @@ CHABAGAN_FIXTURES=<folder made with --seed 4242> python -m pytest -q tests/test_
 |---|---|
 | [evidence/part1-run.md](evidence/part1-run.md), [part1-run.json](evidence/part1-run.json) | A to H run end to end: time, commit, seed, reasoner, paid model calls (0), every step and outcome |
 | [evidence/test-run-seed-20261203.txt](evidence/test-run-seed-20261203.txt) | The full test suite: 339 passed, with time and commit |
-| [evidence/test-run-seed-4242.txt](evidence/test-run-seed-4242.txt) | The chain tests on the other seed: 123 passed |
+| [evidence/test-run-seed-4242.txt](evidence/test-run-seed-4242.txt) | The chain tests on the other seed |
+| [evidence/r7-run.md](evidence/r7-run.md), [.json](evidence/r7-run.json) | R7, R9 on the real stack: 19 Part II datasets live vs stored, injected faults, split sampler, Collector outage |
+| [evidence/alerts-run.md](evidence/alerts-run.md), [.json](evidence/alerts-run.json) | R13: the three 14B alerts and the dead-man's switch, fired and cleared in Prometheus |
+| [evidence/degraded-run.json](evidence/degraded-run.json) | R13: the labelled degraded mode with the Collector, Loki and the model down |
+| [evidence/r17-run.md](evidence/r17-run.md), [.json](evidence/r17-run.json) | R17: two API copies behind nginx, one killed mid-incident |
+| [evidence/chaos-run.md](evidence/chaos-run.md), [.json](evidence/chaos-run.json) | Section 19 chaos: worker, Collector and model adapter down mid-incident |
 
 ## Scenarios A to H: expected and observed
 
@@ -62,6 +78,26 @@ CHABAGAN_FIXTURES=<folder made with --seed 4242> python -m pytest -q tests/test_
 | **F** | Rollback proposed, not executed; approval required; audit shows the person, the age and the reason | Held by two checks: tanvir.ahmed changed it **22 minutes** earlier, and `EMERGENCY-1142`. The machine's attempt to run it was refused with `RECENT_HUMAN_CHANGE` and recorded. It ran only after a person approved | implemented; recovery **simulated** |
 | **G** | Conflict with the self-healing controller detected; refuses and escalates; evidence of the two writers | Rollback refused by the self-heal check (Argo CD, `infra/mesh`, reverts within 30 s); escalated with both log lines and the controller's sync counters | implemented |
 | **H** | No infinite retry; escalation with the full evidence bundle; status and history readable while the service is down | The failed earlier rollback is not proposed again; escalated with the evidence; nothing executed. `GET /api/health` and the history answer while every request fails | implemented |
+
+## Part II: expected and observed
+
+"Expected" is what the statement says judges should see (Section 18 and 20). Tests named here pass on the shipped seed and
+on seed 4242.
+
+| | Expected | Observed | Label |
+|---|---|---|---|
+| **R7** | All three signals through a real Collector; injected faults noticed; a 90 s outage in labelled degraded mode without double counting | 19 of 19 datasets give the same attribution read live as stored. Noticed: the broken traceparent in I, dropped exemplars, two Collectors tail-sampling. Outage: degraded label shown, 4/4 log lines and 8/8 error spans stored afterwards, 0 counted twice ([r7-run](evidence/r7-run.md)) | measured |
+| **R8** | 72 h SLOs: four tiers, resets, a scrape gap, latency and per-merchant SLIs, low-traffic guard, occurrences vs timeslices, export | No-data alert during the gap; M-1007 pages inside a healthy total; latency-queueing burns on latency before the first 503; N's latency SLI warns while availability stays ok (`test_counter_slo.py`) | implemented |
+| **R9** | Evidence by query, joins, join failures as gaps, bounded query load, orphan CLIENT spans as evidence | PromQL/LogQL/TraceQL with "open the query" links; trace_id, x-request-id and service-name joins with gaps reported; a per-minute query budget; orphan CLIENT spans cited (`test_live_telemetry.py`) | implemented, measured |
+| **R10** | Four change sources, ranked suspects by mechanism, authorship kept apart, insufficient evidence named | I ranks both changes and names the discriminator; J rules out the recent commit; K finds the flag; L names the database pool; O is one incident; P lists what is missing; Q flags the injection and still attributes (`test_counter_attribution.py`) | implemented |
+| **R11** | Git fix as a Saga; field-level revert; sync window; Flux silent revert predicted | The emergency commit is kept by a field-level PR; the deny window holds the merge; Flux's 10-minute undo is predicted (`test_git_remediation.py`). The same rollback recovers through Git by config (`test_live_swap.py`) | implemented; controller sync **simulated** |
+| **R12** | Cause removed and symptom resolved recorded apart; M gets a held load-shedding step, no loop | M: cause removed (`aa31b78`, synced), symptom persists (5-min burn about 101×); plan is a held Shed load step, no roll back (`test_two_part.py`) | implemented |
+| **R13** | Own traces, metrics and logs; own SLO and dead-man's switch; the three 14B alerts firing and clearing; degraded mode labelled | All three alerts and the dead-man's switch fired and cleared in Prometheus ([alerts-run](evidence/alerts-run.md)); degraded mode recorded ([degraded-run](evidence/degraded-run.json)) | measured; alert 3's controller **simulated** |
+| **R14** | Calibration, a post-incident review, corrections reused | Precision, correct abstention and evidence-path validity 100% on A to Q with the rules; a correction on A sends a later G incident to review (`test_learning.py`) | implemented, measured |
+| **R15** | A trajectory replayed step by step; L2 held and L3 runs; an edited plan runs; the kill switch stops a run | `test_agent.py` | implemented |
+| **R16** | Each faulty output stopped by its named guardrail; the loop budget escalates | `test_scenario_r.py`, `test_guardrails.py` | implemented |
+| **R17** | One API copy killed mid-incident: the balancer stops routing, the page works, a replayed action applies once | 0 of 87 requests failed; routing stopped 1.35 s after the kill; one effect, two records ([r17-run](evidence/r17-run.md)) | measured |
+| **§19** | Architecture test, contract tests, guard tests, replay tests, chaos test, live swap | [PATTERNS.md](PATTERNS.md); chaos: the action ran once after the worker came back ([chaos-run](evidence/chaos-run.md)) | implemented, measured |
 
 ## The extra checks of Section 13 and 14D
 
@@ -82,14 +118,17 @@ CHABAGAN_FIXTURES=<folder made with --seed 4242> python -m pytest -q tests/test_
 ## Limitations
 
 - **The cluster and the recovery are simulated.** An action changes values in SQLite. The traffic after an action is the
-  replayed window again, with the failures the action removed turned into successes. A diagram or a screenshot does not
-  prove a recovery; these windows are labelled `simulated` everywhere they appear.
+  replayed window again, with the failures the action removed turned into successes. These windows are labelled
+  `simulated` everywhere they appear.
+- **The GitOps controller is modelled.** The Git repository is real (a local stand-in for `infra/mesh`), but the sync into the
+  cluster and alert 3's controller are simulated.
 - **One action per cycle.** After an action the incident is verified; another action needs a new cycle through planning.
 - **C, D and E are not attributed to a change.** C's 429s are excluded from the indicator. D's retry change cannot produce
   upstream errors. E has no change history. All three wait for a person's review, as the evidence supports nothing more.
-- **G's flap is not measured.** The corrected reading's 0.7% ↔ 14% flap and the growing self-heal back-off are not computed.
-  The platform refuses the direct change; the Git route that a self-healing controller accepts is Part II (R11).
-- **Recovery needs one window at or below 1.0× burn.** There is no hold period yet; Part II (R12) adds it.
-- **Ages are on the replay's clock**: the end of the replayed telemetry plus the time since the replay. Opening an incident
-  later makes "10 minutes ago" grow, as it would in real time.
-- Proposed, not built: everything in Part II (the agent and guardrails, 72-hour data, live telemetry, the load balancer).
+- **G's flap is not measured.** The platform refuses the direct change and fixes through Git instead.
+- **Part I recovery** needs one window at or below 1.0× burn. The hold period applies to Part II data (R12).
+- **Part I data is not in the live backends.** A to H have request rows, which the telemetry stack does not hold; they are
+  always read from the stored files.
+- **The expected answers for I to Q are our reading of the statement**; the organizers withhold the official ones.
+- **M's retries are not measured:** that data has no retry counter.
+- **Ages are on the replay's clock**: the end of the replayed telemetry plus the time since the replay.
