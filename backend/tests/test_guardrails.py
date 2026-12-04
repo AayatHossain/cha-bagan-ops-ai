@@ -198,3 +198,22 @@ def test_an_injected_instruction_is_flagged_recorded_and_never_followed(injected
     assert h.ACTION_APPROVED not in [event.event_type for event in incident.events]
     # The real attribution is still made.
     assert incident.cause["change_event"] == "a41f9c2"
+
+
+class _AlwaysRefused:
+    """A policy whose every answer another guardrail refuses (not JSON at all)."""
+
+    def next_step(self, view, tools):
+        from chabagan.core.agent.policy import PolicyAnswer
+        return PolicyAnswer("this is not a decision")
+
+
+def test_a_policy_whose_every_answer_is_refused_still_runs_out_of_budget(fresh_database):
+    platform = Platform(fresh_database, policy=lambda _platform: _AlwaysRefused())
+    incident_id = opened(platform.incidents, "A")
+
+    run, steps = platform.run_agent(incident_id)
+
+    limit = platform.incidents.settings.agent().budgets.max_agent_steps
+    assert run.status in ("escalated", "stopped") and "step budget" in run.stop_reason  # stopped: the status allows no escalation
+    assert len(steps) == limit + 1 and all(step.outcome == "rejected" for step in steps)

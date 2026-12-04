@@ -141,6 +141,10 @@ class AgentRunner:
                 checks.append(_refused(refused))
                 self._record(run, len(steps) + 1, view, _tool_of(answer.raw), {}, {"refused_by": refused.layer, "reason": refused.reason},
                              checks, REJECTED, started, answer.tokens, "")
+                try:  # a policy whose every answer is refused must still run out of budget, not loop for ever
+                    g.check_run_limits(state, settings, self.incidents.clock.now())
+                except g.BudgetExceeded as breach:
+                    return self._escalate(run, breach.reason)
                 self.sleep(settings.step_delay_seconds)
                 continue
 

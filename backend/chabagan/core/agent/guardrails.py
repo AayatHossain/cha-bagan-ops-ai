@@ -142,7 +142,8 @@ def check_tool(decision: Decision, settings: AgentSettings, schemas: Mapping[str
 
 # ---- budget ----
 
-def check_budget(state: BudgetState, decision: Decision, settings: AgentSettings, now: datetime, actions_last_hour: int, writes: bool) -> None:
+def check_run_limits(state: BudgetState, settings: AgentSettings, now: datetime) -> None:
+    """Steps, time and tokens: checked after every step, also one whose output another guardrail refused."""
     budgets = settings.budgets
     if state.steps > budgets.max_agent_steps:
         raise BudgetExceeded(f"the step budget ({budgets.max_agent_steps} steps) is used up")
@@ -150,6 +151,11 @@ def check_budget(state: BudgetState, decision: Decision, settings: AgentSettings
         raise BudgetExceeded(f"the time budget ({budgets.max_wall_clock_seconds:g} seconds) is used up")
     if state.tokens > budgets.max_tokens:
         raise BudgetExceeded(f"the token budget ({budgets.max_tokens}) is used up")
+
+
+def check_budget(state: BudgetState, decision: Decision, settings: AgentSettings, now: datetime, actions_last_hour: int, writes: bool) -> None:
+    budgets = settings.budgets
+    check_run_limits(state, settings, now)
     if state.seen.get(decision.signature(), 0) > budgets.max_identical_plans:
         raise BudgetExceeded(
             f"the same plan was proposed {state.seen[decision.signature()]} times (at most {budgets.max_identical_plans}): a loop"
