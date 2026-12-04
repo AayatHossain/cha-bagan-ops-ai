@@ -1,0 +1,4 @@
+Test run: 2026-12-04T18:14:09Z, commit 5b351e0, fixtures seed 4242 (made with: python pset_final/tools/make_fixtures.py --seed 4242), command: CHABAGAN_FIXTURES=<that folder> python -m pytest -q tests/test_part1_scenarios.py tests/test_recovery.py tests/test_remediation.py tests/test_planning.py tests/test_impact.py tests/test_incidents.py tests/test_cause_review.py tests/test_acceptance_part1.py
+........................................................................ [ 58%]
+...................................................                      [100%]
+123 passed in 123.48s (0:02:03)

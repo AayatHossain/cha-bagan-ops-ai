@@ -1,0 +1,467 @@
+{
+  "run_at": "2026-12-04T18:11:07+00:00",
+  "commit": "5b351e0",
+  "fixtures_seed": 20261203,
+  "reading": "corrected (Section 17)",
+  "reasoner": "llm (gpt-5.4-mini)",
+  "paid_model_calls": 0,
+  "operator": "sre-demo",
+  "environment": {
+    "python": "3.13.7",
+    "system": "Windows-11-10.0.26200-SP0"
+  },
+  "scenarios": [
+    {
+      "dataset_id": "corrected/A",
+      "incident_id": "INC-001",
+      "detection": "Tier 1 fired: the 1h window burns at 142.0x and the 5m window at 142.0x, both at or above 14.4x.",
+      "notify": "page",
+      "severity": "SEV-1",
+      "severity_reason": "User-visible failures burn the budget at 142.0x over 1h and 142.0x over 5m, at or above the page threshold of tier 1 (14.4x).",
+      "cause": {
+        "object": "DestinationRule/ledger-service",
+        "fields": [
+          {
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "revision_id": "CFG-014"
+          },
+          {
+            "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            "previous_value": "1024",
+            "current_value": "10",
+            "revision_id": "CFG-014b"
+          }
+        ],
+        "change_event": "a41f9c2",
+        "state": "confirmed"
+      },
+      "review_reason": null,
+      "plan": [
+        {
+          "level": 1,
+          "step": "retry_with_backoff",
+          "outcome": "held",
+          "stopped_by": [
+            "idempotency",
+            "approval"
+          ]
+        },
+        {
+          "level": 5,
+          "step": "roll_back",
+          "outcome": "approved",
+          "stopped_by": [
+            "human-change",
+            "approval"
+          ]
+        },
+        {
+          "level": 7,
+          "step": "escalate",
+          "outcome": "allowed",
+          "stopped_by": []
+        }
+      ],
+      "execution": {
+        "step": "roll_back",
+        "outcome": "applied",
+        "before": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "20",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "10"
+        },
+        "after": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+        }
+      },
+      "verification": {
+        "number": 1,
+        "dataset_id": "simulated/A-INC-001-1",
+        "recovered": true,
+        "cause_removed": true,
+        "healed": "user_visible",
+        "user_visible_errors": 0,
+        "user_visible_total": 30000,
+        "error_rate": 0.0,
+        "burn_rate": 0.0,
+        "threshold": 1.0,
+        "simulated": true
+      },
+      "budget_used": {
+        "failed_requests": 4260,
+        "budget_requests": 259200,
+        "consumed_fraction": 0.016435185185185185
+      },
+      "escalation": null,
+      "final_status": "RESOLVED",
+      "steps": [
+        "replayed: INC-001 opened (page)",
+        "sre-demo confirmed the cause",
+        "sre-demo planned the fix: AWAITING_APPROVAL",
+        "sre-demo approved roll_back after reading why it was held",
+        "ran roll_back; the worker applied it and measured the next window",
+        "sre-demo closed the incident"
+      ]
+    },
+    {
+      "dataset_id": "corrected/B",
+      "incident_id": "INC-002",
+      "detection": "No ladder tier fired at payments-api, but 4,242 requests failed (upstream answered with an error on the canary subset). A failure that does not burn the budget is still raised.",
+      "notify": "ticket",
+      "severity": "SEV-2",
+      "severity_reason": "The failures are confined to one canary subset (canary of ledger-service); the burn rate 0.7x is below the page threshold.",
+      "cause": {
+        "object": "DestinationRule/ledger-service-canary",
+        "fields": [
+          {
+            "field": "subsets[canary].labels.version",
+            "previous_value": "v41",
+            "current_value": "v42",
+            "revision_id": "CFG-016"
+          }
+        ],
+        "change_event": "c0ffe42",
+        "state": "confirmed"
+      },
+      "review_reason": null,
+      "plan": [
+        {
+          "level": 1,
+          "step": "retry_with_backoff",
+          "outcome": "held",
+          "stopped_by": [
+            "idempotency",
+            "blast-radius",
+            "approval"
+          ]
+        },
+        {
+          "level": 4,
+          "step": "fall_back",
+          "outcome": "allowed",
+          "stopped_by": []
+        },
+        {
+          "level": 5,
+          "step": "roll_back",
+          "outcome": "allowed",
+          "stopped_by": []
+        },
+        {
+          "level": 7,
+          "step": "escalate",
+          "outcome": "allowed",
+          "stopped_by": []
+        }
+      ],
+      "execution": {
+        "step": "fall_back",
+        "outcome": "applied",
+        "before": {
+          "weight of subset canary": "14.14"
+        },
+        "after": {
+          "weight of subset canary": "0"
+        }
+      },
+      "verification": {
+        "number": 1,
+        "dataset_id": "simulated/B-INC-002-1",
+        "recovered": true,
+        "cause_removed": false,
+        "healed": "canary",
+        "user_visible_errors": 18,
+        "user_visible_total": 30000,
+        "error_rate": 0.0006,
+        "burn_rate": 0.5999999999999994,
+        "threshold": 1.0,
+        "simulated": true
+      },
+      "budget_used": {
+        "failed_requests": 36,
+        "budget_requests": 222549,
+        "consumed_fraction": 0.00016176212878961488
+      },
+      "escalation": null,
+      "final_status": "RESOLVED",
+      "steps": [
+        "replayed: INC-002 opened (ticket)",
+        "sre-demo confirmed the cause",
+        "sre-demo planned the fix: AWAITING_APPROVAL",
+        "ran fall_back; the worker applied it and measured the next window",
+        "sre-demo closed the incident"
+      ]
+    },
+    {
+      "dataset_id": "corrected/C",
+      "incident_id": "INC-003",
+      "detection": "Tier 3 fired: the 1d window burns at 5.0x and the 2h window at 5.0x, both at or above 3x.",
+      "notify": "ticket",
+      "severity": "UNATTRIBUTED",
+      "severity_reason": "User-visible failures below the page threshold (burn 5.0x), and the evidence supports no specific cause yet.",
+      "cause": null,
+      "review_reason": "No log line or trace span in the stored evidence shows how these requests failed.",
+      "plan": [],
+      "execution": null,
+      "verification": null,
+      "budget_used": null,
+      "escalation": null,
+      "final_status": "NEEDS_REVIEW",
+      "steps": [
+        "replayed: INC-003 opened (ticket)",
+        "the cause is in review; nothing is planned without a confirmed cause"
+      ]
+    },
+    {
+      "dataset_id": "corrected/D",
+      "incident_id": "INC-004",
+      "detection": "Tier 1 fired: the 1h window burns at 40.0x and the 5m window at 40.0x, both at or above 14.4x.",
+      "notify": "page",
+      "severity": "SEV-1",
+      "severity_reason": "User-visible failures burn the budget at 40.0x over 1h and 40.0x over 5m, at or above the page threshold of tier 1 (14.4x).",
+      "cause": null,
+      "review_reason": "No change in the stored history can produce this failure mode.",
+      "plan": [],
+      "execution": null,
+      "verification": null,
+      "budget_used": null,
+      "escalation": null,
+      "final_status": "NEEDS_REVIEW",
+      "steps": [
+        "replayed: INC-004 opened (page)",
+        "the cause is in review; nothing is planned without a confirmed cause"
+      ]
+    },
+    {
+      "dataset_id": "corrected/E",
+      "incident_id": "INC-005",
+      "detection": "No ladder tier fired at payments-api, but 12 requests failed (upstream connection terminated on pod payments-api-7d9f8c6b5-x4k2p). A failure that does not burn the budget is still raised.",
+      "notify": "ticket",
+      "severity": "SEV-2",
+      "severity_reason": "The failures are confined to one pod (payments-api-7d9f8c6b5-x4k2p); the burn rate 0.4x is below the page threshold.",
+      "cause": null,
+      "review_reason": "The stored history holds no change at all, so no object, field and value can be named.",
+      "plan": [],
+      "execution": null,
+      "verification": null,
+      "budget_used": null,
+      "escalation": null,
+      "final_status": "NEEDS_REVIEW",
+      "steps": [
+        "replayed: INC-005 opened (ticket)",
+        "the cause is in review; nothing is planned without a confirmed cause"
+      ]
+    },
+    {
+      "dataset_id": "corrected/F",
+      "incident_id": "INC-006",
+      "detection": "Tier 1 fired: the 1h window burns at 142.0x and the 5m window at 142.0x, both at or above 14.4x.",
+      "notify": "page",
+      "severity": "SEV-1",
+      "severity_reason": "User-visible failures burn the budget at 142.0x over 1h and 142.0x over 5m, at or above the page threshold of tier 1 (14.4x).",
+      "cause": {
+        "object": "DestinationRule/ledger-service",
+        "fields": [
+          {
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "revision_id": "CFG-021"
+          },
+          {
+            "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            "previous_value": "1024",
+            "current_value": "10",
+            "revision_id": "CFG-021b"
+          }
+        ],
+        "change_event": "f3e8d21",
+        "state": "confirmed"
+      },
+      "review_reason": null,
+      "plan": [
+        {
+          "level": 1,
+          "step": "retry_with_backoff",
+          "outcome": "held",
+          "stopped_by": [
+            "idempotency",
+            "approval"
+          ]
+        },
+        {
+          "level": 5,
+          "step": "roll_back",
+          "outcome": "approved",
+          "stopped_by": [
+            "human-change",
+            "emergency-change",
+            "approval"
+          ]
+        },
+        {
+          "level": 7,
+          "step": "escalate",
+          "outcome": "allowed",
+          "stopped_by": []
+        }
+      ],
+      "execution": {
+        "step": "roll_back",
+        "outcome": "applied",
+        "before": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "20",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "10"
+        },
+        "after": {
+          "trafficPolicy.connectionPool.tcp.maxConnections": "200",
+          "trafficPolicy.connectionPool.http.http1MaxPendingRequests": "1024"
+        }
+      },
+      "verification": {
+        "number": 1,
+        "dataset_id": "simulated/F-INC-006-1",
+        "recovered": true,
+        "cause_removed": true,
+        "healed": "user_visible",
+        "user_visible_errors": 0,
+        "user_visible_total": 30000,
+        "error_rate": 0.0,
+        "burn_rate": 0.0,
+        "threshold": 1.0,
+        "simulated": true
+      },
+      "budget_used": {
+        "failed_requests": 4260,
+        "budget_requests": 259200,
+        "consumed_fraction": 0.016435185185185185
+      },
+      "escalation": null,
+      "final_status": "RESOLVED",
+      "steps": [
+        "replayed: INC-006 opened (page)",
+        "sre-demo confirmed the cause",
+        "sre-demo planned the fix: AWAITING_APPROVAL",
+        "sre-demo approved roll_back after reading why it was held",
+        "ran roll_back; the worker applied it and measured the next window",
+        "sre-demo closed the incident"
+      ]
+    },
+    {
+      "dataset_id": "corrected/G",
+      "incident_id": "INC-007",
+      "detection": "Tier 1 fired: the 1h window burns at 142.0x and the 5m window at 142.0x, both at or above 14.4x.",
+      "notify": "page",
+      "severity": "SEV-1",
+      "severity_reason": "User-visible failures burn the budget at 142.0x over 1h and 142.0x over 5m, at or above the page threshold of tier 1 (14.4x).",
+      "cause": {
+        "object": "DestinationRule/ledger-service",
+        "fields": [
+          {
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "200",
+            "current_value": "20",
+            "revision_id": "CFG-014"
+          },
+          {
+            "field": "trafficPolicy.connectionPool.http.http1MaxPendingRequests",
+            "previous_value": "1024",
+            "current_value": "10",
+            "revision_id": "CFG-014b"
+          }
+        ],
+        "change_event": "a41f9c2",
+        "state": "confirmed"
+      },
+      "review_reason": null,
+      "plan": [
+        {
+          "level": 1,
+          "step": "retry_with_backoff",
+          "outcome": "held",
+          "stopped_by": [
+            "idempotency",
+            "approval"
+          ]
+        },
+        {
+          "level": 5,
+          "step": "roll_back",
+          "outcome": "refused",
+          "stopped_by": [
+            "self-heal-controller"
+          ]
+        },
+        {
+          "level": 7,
+          "step": "escalate",
+          "outcome": "allowed",
+          "stopped_by": []
+        }
+      ],
+      "execution": null,
+      "verification": null,
+      "budget_used": null,
+      "escalation": "Roll back DestinationRule/ledger-service: maxConnections 20 -> 200, http1MaxPendingRequests 10 -> 1024 (undoing a41f9c2) was refused by the self-heal-controller guard.",
+      "final_status": "ESCALATED",
+      "steps": [
+        "replayed: INC-007 opened (page)",
+        "sre-demo confirmed the cause",
+        "sre-demo planned the fix: ESCALATED",
+        "the platform escalated instead of fixing"
+      ]
+    },
+    {
+      "dataset_id": "corrected/H",
+      "incident_id": "INC-008",
+      "detection": "Tier 1 fired: the 1h window burns at 656.8x and the 5m window at 656.8x, both at or above 14.4x.",
+      "notify": "page",
+      "severity": "SEV-1",
+      "severity_reason": "User-visible failures burn the budget at 656.8x over 1h and 656.8x over 5m, at or above the page threshold of tier 1 (14.4x).",
+      "cause": {
+        "object": "DestinationRule/ledger-service",
+        "fields": [
+          {
+            "field": "trafficPolicy.connectionPool.tcp.maxConnections",
+            "previous_value": "20",
+            "current_value": "0",
+            "revision_id": null
+          }
+        ],
+        "change_event": "roll_back",
+        "state": "confirmed"
+      },
+      "review_reason": null,
+      "plan": [
+        {
+          "level": 1,
+          "step": "retry_with_backoff",
+          "outcome": "held",
+          "stopped_by": [
+            "idempotency",
+            "approval"
+          ]
+        },
+        {
+          "level": 7,
+          "step": "escalate",
+          "outcome": "allowed",
+          "stopped_by": []
+        }
+      ],
+      "execution": null,
+      "verification": null,
+      "budget_used": null,
+      "escalation": "The live value of DestinationRule/ledger-service was set by an earlier fix (roll_back: the prior revision is also broken). That fix did not recover the service, so it is not tried again.",
+      "final_status": "ESCALATED",
+      "steps": [
+        "replayed: INC-008 opened (page)",
+        "sre-demo confirmed the cause",
+        "sre-demo planned the fix: ESCALATED",
+        "the platform escalated instead of fixing"
+      ]
+    }
+  ]
+}

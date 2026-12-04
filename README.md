@@ -2,11 +2,13 @@
 
 An incident platform for the Kolapata Pay service mesh, built for the AI Builders Hackathon 2026.
 
-It follows one pipeline: **Observe → Attribute → Decide → Remediate → Verify**.
-This version covers the first two stages:
+It follows one pipeline: **Observe → Attribute → Decide → Remediate → Verify**. All five stages of Part I are built:
 
 - **Observe** answers "is the service really failing for users, and how fast?"
-- **Attribute** answers "what exactly caused it?" An AI model reads the evidence and proposes the cause; fixed rules check the proposal.
+- **Attribute** answers "what exactly caused it?" An AI model reads the evidence and proposes the cause; fixed rules check the proposal, and a person confirms.
+- **Decide** answers "how bad is it, and is it safe to fix?" Severity and blast radius, then a fix plan checked by a safety gate.
+- **Remediate** runs an allowed or approved fix once, on a simulated cluster, with an audit record.
+- **Verify** measures the traffic after the fix; only a measured recovery lets a person close the incident.
 
 ## What works now
 
@@ -117,11 +119,11 @@ The accounts and what each role may do are in [config/roles.yaml](config/roles.y
 
 | Account | Role | May |
 |---|---|---|
-| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, plan, approve, escalate, resume |
-| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, plan, approve, escalate, resume |
-| `owner-demo` | Service owner | confirm or correct a cause, reject an action |
+| `sre-demo` | SRE on call | replay, confirm or correct a cause, change severity, plan, approve, run, escalate, resume, close |
+| `platform-demo` | Platform engineer (mesh and GitOps owner) | replay, confirm or correct a cause, plan, approve, run, escalate, resume, close |
+| `owner-demo` | Service owner | confirm or correct a cause, reject an action, reopen |
 | `manager-demo` | Engineering manager | change severity, escalate |
-| `auto-agent` | The platform itself | replay, propose causes and plans; it never confirms a cause or approves an action |
+| `auto-agent` | The platform itself | replay, propose causes and plans, run an allowed or approved action, measure the recovery; it never confirms a cause, approves an action or closes an incident |
 
 ## Which reading we use
 
@@ -155,9 +157,27 @@ The statement lets a team choose between the numbers as written in Part I and th
 
 Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to `fault` to replay the organizers' faulty model outputs.
 
-## Not built yet
+## Proof: scenarios A to H
 
-- Part II (the agent and its guardrails, 72-hour data, live telemetry, the load balancer).
+```bash
+cd backend
+python -m chabagan.prove_part1
+```
+
+This runs A to H from replay to the end on a copy of the database, acting as `sre-demo`, and writes every step and
+outcome, with the time, commit and fixture seed, to [docs/evidence/](docs/evidence/). It reuses the model's saved answers,
+so a rerun makes no paid calls. [docs/EVIDENCE.md](docs/EVIDENCE.md) compares each scenario with the organizers'
+expected behaviour, labels every result implemented, measured, simulated or proposed, and lists the tests behind each check.
+
+## Known limits
+
+- **No real cluster.** Actions change a simulated cluster, and the traffic after an action is simulated:
+  the replayed window again, with the failures the action removed turned into successes.
+- **C, D and E are not attributed to a change.** The evidence supports nothing more, so they wait for a person's review.
+- **G:** the direct rollback is refused because the GitOps controller would undo it. The 0.7% ↔ 14% flap is not measured,
+  and the fix through Git is not built yet.
+- **Recovery** needs one measured window at or below 1.0× burn; there is no hold period yet.
+- **Not built yet:** Part II (the agent and its guardrails, 72-hour data, live telemetry, the load balancer).
 
 ## Setup
 
@@ -217,8 +237,9 @@ cd backend
 python -m pytest
 ```
 
-The tests check our numbers and causes against the organizers' expected answers for scenarios A–H.
-They also run the attribution on made-up data with different service names, to show nothing is hard-coded.
+The tests check our numbers, causes and behaviour against the organizers' expected answers for scenarios A–H,
+and run every scenario from replay to closure. They run the whole chain again on a copy of the data where every service,
+commit, record id and person is renamed, to show nothing is hard-coded.
 A scripted stand-in plays the model, so the tests need no key: it gives wrong, invented and missing answers, and the checks must refuse each one.
 
 Judges may regenerate the data with another seed. To check that our numbers still match:
@@ -238,6 +259,7 @@ backend/chabagan/core/impact/        dependency graph, blast radius, retry ampli
 backend/chabagan/core/planning/      the recovery ladder, the plan builder and the safety gate
 backend/chabagan/core/remediation/   running an action once (command, outbox), measuring the recovery, closing
 backend/chabagan/worker.py           the worker that applies queued actions
+backend/chabagan/prove_part1.py      runs A to H end to end and writes the evidence
 backend/chabagan/adapters/   fixtures reader, SQLite, YAML config, the model client, HTTP API
 backend/tests/               acceptance, attribution, config, architecture and API tests
 frontend/src/                the React page
