@@ -97,6 +97,19 @@ The hold time, the emergency pattern and who counts as a person are in [config/s
 - Refusals are recorded and have their own codes: `APPROVAL_REQUIRED`, `RECENT_HUMAN_CHANGE` (with the person and the age of the change),
   `REFUSED_BY_GUARD` and `WRONG_STATUS`.
 
+**Verifying and closing**
+
+- After an action, the simulated cluster produces the **next window** of traffic: failures the action removed come back as
+  successes, the rest stay. The platform measures it with the same R1 calculation. It counts as recovered at or below the
+  burn rate in `config/safety.yaml` (1.0 by default).
+- **Recovered:** `recovery_verified` is recorded and a person may **close** the incident. The closure records the recovery and the
+  **error budget the incident used** (scenario A: 1.64%, 4,260 failed requests), and it survives a restart.
+- **Not recovered:** the incident stays open and goes back to planning. A second fix that fails, or a fix that removed the cause
+  while the failures continue, **escalates** with the evidence instead of trying again.
+- A closure with no measured recovery is **refused and recorded** (`VERIFICATION_REQUIRED`). Only a person can close.
+- **Reopen** puts the incident back to attribution; the first closure stays in the history.
+- The platform's own status (`GET /api/health`) and history stay readable while a monitored service is fully down (scenario H).
+
 ## Demo roles
 
 Pick who you are acting as at the top of the page. Every action is recorded under that account.
@@ -144,7 +157,7 @@ Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to
 
 ## Not built yet
 
-- Closing an incident after a verified recovery (the next step of the plan).
+- Part II (the agent and its guardrails, 72-hour data, live telemetry, the load balancer).
 
 ## Setup
 

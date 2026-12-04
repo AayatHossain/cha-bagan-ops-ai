@@ -239,3 +239,11 @@ def test_the_platform_status_is_served(client):
     health = client.get("/api/health").json()
 
     assert health["status"] == "ok" and "waiting" in health["queue"]
+
+
+def test_the_platform_keeps_serving_its_status_and_history_while_the_service_is_down(client):
+    (decision,) = _replay(client, "H").json()  # in H every request fails: the monitored service is fully down
+
+    assert client.get("/api/health").status_code == 200
+    assert client.get(f"/api/incidents/{decision['incident_id']}").json()["status"] in ("ATTRIBUTED", "NEEDS_REVIEW")
+    assert client.get(f"/api/history/{decision['incident_id']}").status_code == 200

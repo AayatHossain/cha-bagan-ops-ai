@@ -80,7 +80,7 @@ def measure(number: int, dataset_id: str, observation: ServiceObservation, heale
 def budget_used(incident: Incident) -> dict:
     """The error budget this incident used: its failed user-visible requests, during the incident and after each fix."""
     budget = (incident.indicator or {}).get("budget") or {}
-    total = budget.get("budget_requests") or 0
+    total = round(budget.get("budget_requests") or 0)  # whole requests; the stored figure may carry float noise
     failed = (incident.indicator or {}).get("user_visible_errors", 0) + sum(
         item["user_visible_errors"] for item in incident.verifications
     )
