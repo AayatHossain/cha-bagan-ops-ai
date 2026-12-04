@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchAgentRuns, setKillSwitch, startAgent, takeOverRun } from '../api.js'
+import { useCompact } from '../compact.js'
 import AutonomyLevels from './AutonomyLevels.jsx'
 import Status from './Status.jsx'
 import TrajectoryPlayer from './TrajectoryPlayer.jsx'
@@ -9,6 +10,7 @@ const RUN_KINDS = { finished: 'good', running: 'review', queued: 'review', stopp
 
 // R15: the bounded agent. It works only through tools, every step is kept, and a person can stop it at any step.
 export default function AgentPanel({ incident, actor, onChanged }) {
+  const compact = useCompact()
   const [runs, setRuns] = useState([])
   const [policy, setPolicy] = useState('')
   const [reason, setReason] = useState('')
@@ -49,10 +51,12 @@ export default function AgentPanel({ incident, actor, onChanged }) {
     <div className="card">
       <div className="card-head">
         <h2 className="display card-title">Agent</h2>
-        <p className="muted">
-          A bounded agent: it reads the evidence, proposes and acts only through its tools, and every choice passes the guardrails
-          and the safety gate. It never confirms a cause, approves an action or closes an incident.
-        </p>
+        {!compact && (
+          <p className="muted">
+            A bounded agent: it reads the evidence, proposes and acts only through its tools, and every choice passes the
+            guardrails and the safety gate. It never confirms a cause, approves an action or closes an incident.
+          </p>
+        )}
         <p className="badges">
           <Status kind={killSwitch.on ? 'critical' : 'good'} badge>
             Kill switch {killSwitch.on ? 'ON: every incident at L0' : 'off'}
@@ -66,12 +70,14 @@ export default function AgentPanel({ incident, actor, onChanged }) {
       </div>
       <div className="section">
         <div className="actions">
-          <select className="select-narrow" value={policy} onChange={(event) => setPolicy(event.target.value)}>
-            <option value="">Policy from config/agent.yaml</option>
-            <option value="rules">rules (no model cost)</option>
-            <option value="llm">llm (one paid call per step)</option>
-            <option value="fault">fault (scenario R)</option>
-          </select>
+          {!compact && (
+            <select className="select-narrow" value={policy} onChange={(event) => setPolicy(event.target.value)}>
+              <option value="">Policy from config/agent.yaml</option>
+              <option value="rules">rules (no model cost)</option>
+              <option value="llm">llm (one paid call per step)</option>
+              <option value="fault">fault (scenario R)</option>
+            </select>
+          )}
           <button className="button" disabled={busy || running || killSwitch.on} onClick={() => act(() => startAgent(incident.id, actor, policy))}>
             Start the agent
           </button>
@@ -101,7 +107,7 @@ export default function AgentPanel({ incident, actor, onChanged }) {
           </ul>
         </div>
       )}
-      {runs.length > 0 && (
+      {runs.length > 0 && !compact && (
         <div className="section">
           <p className="section-label">Runs</p>
           <ul className="plain-list">
@@ -121,7 +127,7 @@ export default function AgentPanel({ incident, actor, onChanged }) {
         </div>
       )}
       {shown && <TrajectoryPlayer key={shown.id} run={shown} />}
-      <AutonomyLevels incident={incident} actor={actor} onChanged={onChanged} />
+      {!compact && <AutonomyLevels incident={incident} actor={actor} onChanged={onChanged} />}
     </div>
   )
 }

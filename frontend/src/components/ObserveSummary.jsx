@@ -32,14 +32,10 @@ function ServiceSummary({ service }) {
           {count(budget.consumed_requests)} failed requests used of {count(Math.round(budget.budget_requests))}
         </Panel>
       </div>
-      <ul className="plain-list section">
-        {indicator.exclusions.map((rule) => (
-          <li key={rule.id}>
-            Exclusion <strong>{rule.id}</strong> ({rule.match}) removed {count(rule.matched)} requests
-            {rule.enabled ? '' : ' (switched off)'}
-          </li>
-        ))}
-      </ul>
+      <p className="section muted">
+        Excluded:{' '}
+        {indicator.exclusions.map((rule) => `${rule.id} ${count(rule.matched)}${rule.enabled ? '' : ' (off)'}`).join(' · ')}
+      </p>
     </div>
   )
 }

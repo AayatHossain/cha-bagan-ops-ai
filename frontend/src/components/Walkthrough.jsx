@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { fetchObservation, replayDataset } from '../api.js'
+import { CompactContext } from '../compact.js'
 import IncidentPage from './IncidentPage.jsx'
 import ObservePage from './ObservePage.jsx'
 import StepHeading from './StepHeading.jsx'
@@ -42,58 +43,52 @@ export default function Walkthrough({ dataset, actor, utcOffset }) {
   const progress = whereWeAre(decisions, incident)
 
   return (
-    <section className="service">
-      <div className="hero">
-        <div className="hero-text">
-          <p className="eyebrow">Walkthrough</p>
-          <h1 className="display incident-title">From telemetry to a closed incident</h1>
-          <p className="lead">
-            One scenario, one page: what the telemetry shows, what the platform decides by itself, what the agent does, and
-            where a person confirms, approves and closes. Pick the scenario at the top; your role is {actor}.
-          </p>
-        </div>
-      </div>
-      <StageTracker progress={progress} />
-      {error && (
-        <p className="notice notice-error" role="alert">
-          {error}
-        </p>
-      )}
-
-      <StepHeading number={1} title="Observe: is it really failing for users?">
-        The user-visible error rate after the exclusion rules, the burn rate over two windows, and the alert tier that fired.
-      </StepHeading>
-      {observation ? <ObservePage report={observation} brief /> : <p className="muted">Reading the telemetry…</p>}
-
-      <StepHeading number={2} title="Detect: the platform decides by itself">
-        Replaying feeds the stored telemetry through the pipeline. The platform opens an incident only when the evidence calls
-        for one, and records why.
-      </StepHeading>
-      <div className="card">
-        <div className="section">
-          <div className="actions">
-            <button type="button" className="button" onClick={replay} disabled={busy}>
-              {busy ? 'Replaying…' : `Replay ${dataset.id}`}
-            </button>
-            <span className="muted">recorded as {actor}</span>
+    <CompactContext.Provider value={true}>
+      <section className="service walkthrough">
+        <div className="hero">
+          <div className="hero-text">
+            <p className="eyebrow">Walkthrough</p>
+            <h1 className="display incident-title">From telemetry to a closed incident</h1>
+            <p className="lead">One scenario, start to finish. You act as {actor}.</p>
           </div>
-          {decisions && (
-            <ul className="plain-list">
-              {decisions.map((decision) => (
-                <li key={decision.service}>
-                  <strong>{decision.service}:</strong>{' '}
-                  {decision.opened
-                    ? `${decision.already_open ? 'already covered by' : `opened (${decision.notify})`} ${decision.incident_id}. ${decision.reason}`
-                    : `no incident. ${decision.reason}`}
-                </li>
-              ))}
-            </ul>
-          )}
         </div>
-      </div>
+        <StageTracker progress={progress} />
+        {error && (
+          <p className="notice notice-error" role="alert">
+            {error}
+          </p>
+        )}
 
-      {incidentId && <IncidentPage incidentId={incidentId} actor={actor} utcOffset={utcOffset} layout="walkthrough" onLoaded={onLoaded} />}
-    </section>
+        <StepHeading number={1} title="Observe: is it really failing for users?" />
+        {observation ? <ObservePage report={observation} brief /> : <p className="muted">Reading the telemetry…</p>}
+
+        <StepHeading number={2} title="Detect: the platform decides by itself" />
+        <div className="card">
+          <div className="section">
+            <div className="actions">
+              <button type="button" className="button" onClick={replay} disabled={busy}>
+                {busy ? 'Replaying…' : `Replay ${dataset.id}`}
+              </button>
+              <span className="muted">recorded as {actor}</span>
+            </div>
+            {decisions && (
+              <ul className="plain-list">
+                {decisions.map((decision) => (
+                  <li key={decision.service}>
+                    <strong>{decision.service}:</strong>{' '}
+                    {decision.opened
+                      ? `${decision.already_open ? 'already covered by' : `opened (${decision.notify})`} ${decision.incident_id}. ${decision.reason}`
+                      : `no incident. ${decision.reason}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </div>
+
+        {incidentId && <IncidentPage incidentId={incidentId} actor={actor} utcOffset={utcOffset} layout="walkthrough" onLoaded={onLoaded} />}
+      </section>
+    </CompactContext.Provider>
   )
 }
 

@@ -2,11 +2,13 @@ import { useState } from 'react'
 import { patchIncident } from '../api.js'
 import { count, percent, times } from '../format.js'
 import { SEVERITIES, severityKind } from '../incidents.js'
+import { useCompact } from '../compact.js'
 import Panel from './Panel.jsx'
 import Status from './Status.jsx'
 
 // R3: who is hit, internal against user-visible failures, and the severity with its reason.
 export default function IncidentImpact({ incident, actor, onChanged }) {
+  const compact = useCompact()
   const radius = incident.blast_radius
   const amplification = incident.amplification
   return (
@@ -41,9 +43,9 @@ export default function IncidentImpact({ incident, actor, onChanged }) {
           )}
         </div>
       )}
-      {radius && <BlastRadius radius={radius} />}
-      {amplification?.measured && <Counters amplification={amplification} />}
-      {incident.status !== 'RESOLVED' && <SeverityForm incident={incident} actor={actor} onChanged={onChanged} />}
+      {radius && !compact && <BlastRadius radius={radius} />}
+      {amplification?.measured && !compact && <Counters amplification={amplification} />}
+      {incident.status !== 'RESOLVED' && !compact && <SeverityForm incident={incident} actor={actor} onChanged={onChanged} />}
     </div>
   )
 }

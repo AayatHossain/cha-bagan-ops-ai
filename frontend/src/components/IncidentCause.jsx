@@ -1,10 +1,12 @@
 import { count } from '../format.js'
 import { CAUSE_STATES } from '../incidents.js'
+import { useCompact } from '../compact.js'
 import CauseReview from './CauseReview.jsx'
 import Status from './Status.jsx'
 
 // The cause as recorded on the incident: the platform's proposal, or what a human confirmed or named.
 export default function IncidentCause({ incident, actor, onChanged }) {
+  const compact = useCompact()
   const lead = incident.lead !== null ? incident.findings[incident.lead] : null
   const others = incident.findings.filter((_, index) => index !== incident.lead)
   return (
@@ -18,8 +20,8 @@ export default function IncidentCause({ incident, actor, onChanged }) {
       </div>
       {incident.cause ? <CauseFacts cause={incident.cause} /> : <p className="card-foot">{lead?.review_reason ?? 'No finding explains the failures.'}</p>}
       <CauseReview incident={incident} actor={actor} onChanged={onChanged} />
-      {lead && <LeadFinding finding={lead} />}
-      {others.length > 0 && (
+      {lead && <LeadFinding finding={lead} compact={compact} />}
+      {others.length > 0 && !compact && (
         <div className="section">
           <p className="section-label">Other failures in the same telemetry</p>
           <ul className="plain-list">
@@ -72,7 +74,8 @@ export function CauseFacts({ cause }) {
   )
 }
 
-function LeadFinding({ finding }) {
+function LeadFinding({ finding, compact }) {
+  const limit = compact ? 2 : undefined
   return (
     <>
       <div className="section">
@@ -80,7 +83,7 @@ function LeadFinding({ finding }) {
           What failed: {count(finding.failed)} of {count(finding.total)} {finding.population.replace('_', '-')} requests
         </p>
         <p>{finding.summary}</p>
-        {finding.narrative && <p className="muted">The model's account: {finding.narrative}</p>}
+        {finding.narrative && !compact && <p className="muted">The model's account: {finding.narrative}</p>}
       </div>
       {finding.evidence.length > 0 && (
         <div className="section">
@@ -98,7 +101,7 @@ function LeadFinding({ finding }) {
         <div className="section">
           <p className="section-label">Ruled out</p>
           <ul className="plain-list">
-            {finding.ruled_out.map((item) => (
+            {finding.ruled_out.slice(0, limit).map((item) => (
               <li key={item.alternative}>
                 <strong>{item.alternative}:</strong> {item.reason}
               </li>
@@ -110,7 +113,7 @@ function LeadFinding({ finding }) {
         <div className="section">
           <p className="section-label">Still unknown</p>
           <ul className="plain-list">
-            {[...finding.unknowns, ...finding.missing.map((item) => `Missing: ${item}`)].map((item) => (
+            {[...finding.unknowns, ...finding.missing.map((item) => `Missing: ${item}`)].slice(0, limit).map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>

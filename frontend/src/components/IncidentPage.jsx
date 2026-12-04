@@ -92,40 +92,30 @@ export default function IncidentPage({ incidentId, actor, onBack, utcOffset, lay
 function WalkthroughSteps({ incident, actor, utcOffset, onChanged }) {
   return (
     <>
-      <IncidentHero incident={incident} utcOffset={utcOffset} />
-      <Detection incident={incident} />
+      <IncidentHero incident={incident} utcOffset={utcOffset} brief />
       <StepHeading number={3} title="The agent works the incident">
-        Start it. It reads the evidence through its tools, proposes the cause and the plan, and stops where a person must
-        decide. Every step is recorded and can be replayed; the kill switch stops it at once.
+        It acts only through tools, every step passes the guardrails, and it stops where a person must decide.
       </StepHeading>
       <AgentPanel incident={incident} actor={actor} onChanged={onChanged} />
-      <StepHeading number={4} title="Attribute: what caused it?">
-        The proposed cause with its evidence and what was ruled out. It is a proposal until a person confirms or corrects it.
-      </StepHeading>
+      <StepHeading number={4} title="Attribute: what caused it?">A proposal until a person confirms it.</StepHeading>
       <IncidentCause incident={incident} actor={actor} onChanged={onChanged} />
       <StepHeading number={5} title="Decide: how bad, and is it safe to fix?">
-        Severity and blast radius, then the plan from the gentlest step up. The safety gate says for each step whether it may
-        run, and which rule held or refused it.
+        The safety gate decides each step, and names the rule.
       </StepHeading>
       <IncidentImpact incident={incident} actor={actor} onChanged={onChanged} />
       <IncidentPlan incident={incident} actor={actor} onChanged={onChanged} />
-      <StepHeading number={6} title="Remediate and verify">
-        An approved step runs once through the worker. Then the next window is measured; only a measured recovery lets a
-        person close the incident.
-      </StepHeading>
+      <StepHeading number={6} title="Remediate and verify">It runs once; only a measured recovery allows closing.</StepHeading>
       {(incident.cause_removal || incident.cause?.source) && (
         <TwoPartCheck incident={incident} actor={actor} utcOffset={utcOffset} onChanged={onChanged} />
       )}
       <IncidentRecovery incident={incident} actor={actor} onChanged={onChanged} />
-      <StepHeading number={7} title="History: who did what">
-        Every step as an event: what the machine proposed, what a person confirmed, what the system refused on its own.
-      </StepHeading>
+      <StepHeading number={7} title="History: who did what" />
       <HistoryTimeline events={incident.history} utcOffset={utcOffset} />
     </>
   )
 }
 
-function IncidentHero({ incident, utcOffset }) {
+function IncidentHero({ incident, utcOffset, brief = false }) {
   return (
     <div className="hero">
       <div className="hero-text">
@@ -144,11 +134,13 @@ function IncidentHero({ incident, utcOffset }) {
             {incident.notify === 'page' ? 'Paged a human' : 'Ticket raised'}
           </Status>
         </p>
-        <p className="muted">
-          {CAUSE_STATES[incident.cause_state]} · opened {localTime(incident.opened_at, utcOffset)} · telemetry ends{' '}
-          {localTime(incident.telemetry_time, utcOffset)}
-          {incident.recurrence_of && <> · recurrence of {incident.recurrence_of}</>}
-        </p>
+        {!brief && (
+          <p className="muted">
+            {CAUSE_STATES[incident.cause_state]} · opened {localTime(incident.opened_at, utcOffset)} · telemetry ends{' '}
+            {localTime(incident.telemetry_time, utcOffset)}
+            {incident.recurrence_of && <> · recurrence of {incident.recurrence_of}</>}
+          </p>
+        )}
       </div>
     </div>
   )

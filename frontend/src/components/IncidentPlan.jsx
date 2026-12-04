@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { postIncident } from '../api.js'
+import { useCompact } from '../compact.js'
 import ActionRuns from './ActionRuns.jsx'
 import PlanEditForm from './PlanEditForm.jsx'
 import Status from './Status.jsx'
@@ -88,6 +89,7 @@ export default function IncidentPlan({ incident, actor, onChanged }) {
 }
 
 function PlanAction({ incident, action, actor, busy, onSend, onChanged }) {
+  const compact = useCompact()
   const state = incident.action_states[action.id]?.state ?? action.gate.outcome
   const stopping = action.gate.results.filter((result) => result.outcome !== 'pass')
   const pending = state === 'held' && incident.status === 'AWAITING_APPROVAL'
@@ -102,10 +104,16 @@ function PlanAction({ incident, action, actor, busy, onSend, onChanged }) {
           {state}
         </Status>
       </p>
-      <p className="muted">
-        {action.why} {action.idempotency}; {action.reversible ? 'reversible' : 'not reversible'}: {action.reversibility} Blast
-        radius: {action.blast_radius} ({action.blast_radius_detail}).
-      </p>
+      {compact ? (
+        <p className="muted">
+          {action.idempotency} · {action.reversible ? 'can be undone' : 'cannot be undone'} · blast radius {action.blast_radius}
+        </p>
+      ) : (
+        <p className="muted">
+          {action.why} {action.idempotency}; {action.reversible ? 'reversible' : 'not reversible'}: {action.reversibility} Blast
+          radius: {action.blast_radius} ({action.blast_radius_detail}).
+        </p>
+      )}
       {stopping.length > 0 && (
         <ul className="plain-list">
           {stopping.map((result) => (
