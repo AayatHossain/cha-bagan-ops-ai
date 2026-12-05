@@ -323,7 +323,7 @@ The statement lets a team choose between the numbers as written in Part I and th
 - **What you can see:** the page shows the model's exact input and output, its account of each finding, and the result of every check.
 - **A limitation we saw:** the model once wrote a service name where a pod name belongs. The call-path check refused that proposal and the finding went to review.
 - Answers are cached by content, so the same evidence is sent to the model once. One scenario costs about 3,500 tokens in and 1,000 out.
-- At most `max_calls_per_hour` paid calls are made in any hour (20 by default, counted in the database so a restart does not reset it). Past that, the rules read the evidence and the findings wait for review.
+- At most `max_calls_per_hour` paid calls are made in any hour (50 in the shipped config, counted in the database so a restart does not reset it). Past that, the rules read the evidence and the findings wait for review.
 
 Switch `reasoning.adapter` in `config/agent.yaml` to `rules` for no model, or to `fault` to replay the organizers' faulty model outputs.
 
