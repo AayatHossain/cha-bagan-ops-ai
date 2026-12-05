@@ -73,3 +73,8 @@ export function fetchTelemetryStatus() {
 export function fetchTelemetryChecks(datasetId) {
   return getJson(`/api/telemetry/checks?dataset=${encodeURIComponent(datasetId)}`)
 }
+
+// A problem typed into a form: the backend builds its telemetry from a stored scenario and saves it as a new dataset.
+export const fetchProblemOptions = (baseDatasetId) => getJson(`/api/custom-problems/options?base=${encodeURIComponent(baseDatasetId)}`)
+
+export const createProblem = (form) => sendJson('POST', '/api/custom-problems', form)

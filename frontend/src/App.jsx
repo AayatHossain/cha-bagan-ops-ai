@@ -49,6 +49,15 @@ export default function App() {
       .catch((problem) => setError(problem.message))
   }, [])
 
+  // A problem made from the Walkthrough's form is a new dataset: list it, then open it at step 1.
+  const openMadeProblem = (madeId) =>
+    fetchDatasets()
+      .then((list) => {
+        setDatasets(list)
+        show(madeId, WALKTHROUGH)
+      })
+      .catch((problem) => setError(problem.message))
+
   // Re-fetch on a timer so an edit to config/slo.yaml shows up without a reload.
   const key = `${stage}:${datasetId}`
   useEffect(() => {
@@ -118,7 +127,14 @@ export default function App() {
           ))}
         {stage === PLATFORM && <PlatformDashboard />}
         {stage === WALKTHROUGH && datasets.some((item) => item.id === datasetId) && (
-          <Walkthrough key={datasetId} dataset={datasets.find((item) => item.id === datasetId)} actor={actor} utcOffset={utcOffset} />
+          <Walkthrough
+            key={datasetId}
+            dataset={datasets.find((item) => item.id === datasetId)}
+            actor={actor}
+            utcOffset={utcOffset}
+            problemBase={problemBase(datasets, datasetId)}
+            onProblemMade={openMadeProblem}
+          />
         )}
         {stage === INCIDENTS && (
           <IncidentsView
@@ -147,6 +163,13 @@ function initialDatasetId(datasets) {
   if (datasets.some((dataset) => dataset.id === requested)) return requested
   const preferred = datasets.find((dataset) => dataset.reading === PLATFORM_READING) ?? datasets[0]
   return preferred?.id ?? ''
+}
+
+// A made-up problem reuses a scenario's traffic: the one open, unless it is Part II data (counters only, no request rows).
+function problemBase(datasets, datasetId) {
+  const open = datasets.find((dataset) => dataset.id === datasetId)
+  if (open && !ALWAYS_LISTED.includes(open.reading)) return open.id
+  return datasets.find((dataset) => dataset.reading === PLATFORM_READING)?.id ?? ''
 }
 
 function initialStage() {

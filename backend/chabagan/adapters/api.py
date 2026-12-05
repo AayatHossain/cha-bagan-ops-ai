@@ -32,6 +32,7 @@ from chabagan.adapters.incident_json import (
     incident_to_json,
     roles_to_json,
 )
+from chabagan.adapters.api_custom import create_custom_router
 from chabagan.adapters.api_git import create_git_router
 from chabagan.adapters.api_health import create_health_router
 from chabagan.adapters.api_learning import learning_router
@@ -202,6 +203,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(_learning_routes(settings, platform))
     signals = incidents.telemetry  # the ports every stage reads: stored fixtures, or the live backends (config/telemetry.yaml)
     app.include_router(telemetry_router(platform.live, signals, lambda dataset_id: stored_dataset(dataset_id)))
+    app.include_router(create_custom_router(store, evidence))  # a problem typed into a form, stored as a new dataset
     app.include_router(create_git_router(store, evidence, incidents.settings.roles, incidents.settings.safety,
                                          settings.database_path.parent / "git", settings.database_path))
 

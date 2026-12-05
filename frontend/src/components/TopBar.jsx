@@ -1,5 +1,5 @@
 // Brand, the pipeline stages, and the scenario picker.
-import { ALWAYS_LISTED, PLATFORM_READING, READING_LABELS } from '../readings.js'
+import { ALWAYS_LISTED, CUSTOM_READING, PLATFORM_READING, READING_LABELS } from '../readings.js'
 
 // Every stage is shown so the pipeline is visible; only the built ones can be opened.
 const STAGES = ['Observe', 'Attribute', 'Decide', 'Remediate', 'Verify']
@@ -118,7 +118,11 @@ function pickerReadings(datasets, datasetId) {
   const platformReadingStored = datasets.some((dataset) => dataset.reading === PLATFORM_READING)
   return Object.keys(READING_LABELS).filter(
     (reading) =>
-      reading === PLATFORM_READING || ALWAYS_LISTED.includes(reading) || reading === openReading || !platformReadingStored,
+      reading === PLATFORM_READING ||
+      ALWAYS_LISTED.includes(reading) ||
+      reading === openReading ||
+      !platformReadingStored ||
+      (reading === CUSTOM_READING && datasets.some((dataset) => dataset.reading === CUSTOM_READING)),
   )
 }
 

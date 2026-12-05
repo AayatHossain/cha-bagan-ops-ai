@@ -437,6 +437,23 @@ The platform does everything else by itself: detection, the AI's proposal, the a
 fix once and measuring the recovery. The three bold clicks are the decisions the statement keeps with people. Both automatic
 starts can be switched off in [config/agent.yaml](config/agent.yaml) (`start_on_incident`, `plan_on_confirm`).
 
+**Make your own problem.** Above the tracker, open **Make your own problem** and type a change. You set:
+- which service's connection limit changed, and its value before and after;
+- the share of requests that fail;
+- who made the change, how many minutes ago, and the commit message;
+- whether a self-healing GitOps controller owns the setting;
+- a seed.
+
+The backend builds the telemetry that change would cause: requests, proxy counters, proxy logs, traces and the change history. It reuses the open scenario's traffic and services, and the same seed gives the same data. The new scenario opens at step 1 and is listed under "Your own problems".
+
+The form only describes what happened. The platform's own rules decide the rest:
+- A raised limit is not named as the cause.
+- 0% failing opens no incident.
+- A person's change made minutes ago, or an `EMERGENCY-` message, holds the roll back.
+- A self-healing controller refuses a direct roll back.
+
+These scenarios have no saved model answers, so each replay makes real model calls, within `max_calls_per_hour`.
+
 The other tabs show each stage in full detail. To start the demo with no incidents, run `python -m chabagan.reset_incidents`
 (below).
 

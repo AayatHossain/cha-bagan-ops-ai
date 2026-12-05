@@ -1128,3 +1128,24 @@ select.select-narrow {
     animation: none;
   }
 }
+
+/* Make your own problem: a folded card above the walkthrough's first step. */
+.make-your-own summary {
+  padding: 16px 24px;
+  cursor: pointer;
+}
+
+.make-your-own[open] summary {
+  border-bottom: var(--outline);
+}
+
+.make-your-own .form {
+  border-top: none;
+}
+
+.form label.checkbox {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-weight: 500;
+}

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { fetchObservation, replayDataset } from '../api.js'
 import { CompactContext } from '../compact.js'
 import IncidentPage from './IncidentPage.jsx'
+import MakeYourOwn from './MakeYourOwn.jsx'
 import ObservePage from './ObservePage.jsx'
 import StepHeading from './StepHeading.jsx'
 import Thinking from './Thinking.jsx'
@@ -10,7 +11,7 @@ const STAGES = ['Observe', 'Detect', 'Agent', 'Attribute', 'Decide', 'Remediate'
 
 // One page, one flow: the telemetry of the chosen scenario, the platform's own decision, then the incident
 // worked by the agent and by people, step by step, down to its closure.
-export default function Walkthrough({ dataset, actor, utcOffset }) {
+export default function Walkthrough({ dataset, actor, utcOffset, problemBase, onProblemMade }) {
   const [observation, setObservation] = useState(null)
   const [decisions, setDecisions] = useState(null)
   const [incidentId, setIncidentId] = useState(null)
@@ -50,9 +51,12 @@ export default function Walkthrough({ dataset, actor, utcOffset }) {
           <div className="hero-text">
             <p className="eyebrow">Walkthrough</p>
             <h1 className="display incident-title">From telemetry to a closed incident</h1>
-            <p className="lead">One scenario, start to finish. You act as {actor}.</p>
+            <p className="lead">
+              {dataset.title}: start to finish. You act as {actor}.
+            </p>
           </div>
         </div>
+        <MakeYourOwn baseDatasetId={problemBase} onCreated={onProblemMade} />
         <StageTracker progress={progress} />
         {error && (
           <p className="notice notice-error" role="alert">
